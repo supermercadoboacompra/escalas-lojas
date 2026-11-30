@@ -757,7 +757,7 @@ function classeCel(x, c) {
   return c.t === "D" ? "d" : "f";
 }
 function textoCel(x, c, p) {
-  if (c.t === "T") return `<b>${hm(c.ini)}</b><span>${hm(c.fim)}</span>`;
+  if (c.t === "T") return `<b>${hm(c.ini)}</b><span>${hm(c.fim)}</span>${ehDiariaDom(E, p, x, c) ? '<i class="tag-diaria">DIÁRIA</i>' : ""}`;
   if (c.t === "X") return "FER";
   if (c.t === "A") return "AFAST";
   if (c.t === "V") return "FÉRIAS";
@@ -782,7 +782,7 @@ function aplicarFolgas(p) {
     if (!uteis.length) return;
     const atuais = uteis.filter((i) => p.dias[i].t === "F");
     const dom = S.dias.find((i) => E.dias[i].w === 0);
-    const trabDom = dom != null && p.dias[dom].t === "T";
+    const trabDom = dom != null && p.dias[dom].t === "T" && !ehDiariaDom(E, p, E.dias[dom], p.dias[dom]);
     // semana cheia: 2 folgas contando domingo, feriado fechado e afastamento; semana incompleta: mantém quantas tinha
     let n = atuais.length;
     if (S.cheia) n = Math.max(0, 2 - S.dias.filter((i) => !uteis.includes(i) && (ehFolga(p.dias[i]) || AUSENCIA.includes(p.dias[i].t))).length);
@@ -814,7 +814,7 @@ function fixarFolga(p, tipo, w) {
   return tipo === "fs" ? `FS de ${p.nome} na ${NOME_UTIL[w]}, em todas as semanas do mês.` : `FQ de ${p.nome} na ${NOME_UTIL[w]}, nas semanas em que trabalha domingo.`;
 }
 /* sem FQ: quem folga todo domingo (30h, combinado) ou loja sem a equipe no domingo */
-const semFQ = (p) => p.horas === 30 || p.semDomingo || E.loja.domingo === "fechado" || E.loja.domingo === "diaristas";
+const semFQ = (p) => p.horas === 30 || p.semDomingo || domingoDiaria(E, p) || E.loja.domingo === "fechado" || E.loja.domingo === "diaristas";
 /* simula a FS/FQ: o dia deixaria a pessoa mais de 5 dias seguidos trabalhando? */
 function folgaQuebra(p, tipo, w) {
   const conta = (q) => validarPessoa(E, q, null).filter((v) => v.nivel === "erro" && /dias seguidos/i.test(v.texto)).length;
@@ -941,7 +941,7 @@ function telaEscala(c) {
     <button class="btn" id="imprimir">${ic("imprimir")} Imprimir</button>
     <button class="btn" id="excel">${ic("baixar")} Excel</button>
   </div>
-  <div class="legenda"><span><i style="background:var(--manha)"></i>manhã (entrada e saída)</span><span><i style="background:var(--tarde)"></i>tarde</span><span><i style="background:var(--folga)"></i>F = folga</span><span><i style="background:var(--dom)"></i>DOM = folga no domingo</span><span><i style="background:var(--afa)"></i>AFAST = afastado</span><span><i style="background:var(--vac)"></i>FÉRIAS</span><span><i style="background:var(--fechado)"></i>loja fechada</span>${vagas().length ? `<span><i style="border:1.5px dashed var(--laranja);background:transparent"></i>VAGA = ainda vai contratar</span>` : ""}${diaristasQ().length ? `<span>${SELO_DIARISTA}– = o diarista não vem</span>` : ""}<span><i style="background:var(--laranja);width:8px;height:8px;border-radius:50%"></i>mudou do padrão</span><span><i style="box-shadow:inset 0 0 0 2px var(--erro)"></i>arrumar</span><span><i style="box-shadow:inset 0 0 0 2px var(--amarelo)"></i>aviso</span></div>
+  <div class="legenda"><span><i style="background:var(--manha)"></i>manhã (entrada e saída)</span><span><i style="background:var(--tarde)"></i>tarde</span><span><i style="background:var(--folga)"></i>F = folga</span><span><i style="background:var(--dom)"></i>DOM = folga no domingo</span>${E.pessoas.some((p) => domingoDiaria(E, p)) ? `<span><i class="tag-diaria" style="position:static">DIÁRIA</i> = domingo da gerência pago como diária (fora da 5x2)</span>` : ""}<span><i style="background:var(--afa)"></i>AFAST = afastado</span><span><i style="background:var(--vac)"></i>FÉRIAS</span><span><i style="background:var(--fechado)"></i>loja fechada</span>${vagas().length ? `<span><i style="border:1.5px dashed var(--laranja);background:transparent"></i>VAGA = ainda vai contratar</span>` : ""}${diaristasQ().length ? `<span>${SELO_DIARISTA}– = o diarista não vem</span>` : ""}<span><i style="background:var(--laranja);width:8px;height:8px;border-radius:50%"></i>mudou do padrão</span><span><i style="box-shadow:inset 0 0 0 2px var(--erro)"></i>arrumar</span><span><i style="box-shadow:inset 0 0 0 2px var(--amarelo)"></i>aviso</span></div>
   <div class="grade-escala ${lancada ? "travada" : ""}"><table>
     <thead><tr><th class="nome">Pessoa</th>${E.dias.map((x, i) => `<th class="${x.w === 0 ? "dom" : ""} ${iniSemana(i) ? "semana-ini" : ""}">${LETRA[x.w]}<span class="n">${String(x.d).padStart(2, "0")}</span></th>`).join("")}</tr>
     <tr class="conta"><th class="nome" style="top:38px">trabalhando no dia</th>${E.dias.map((x, i) => `<th class="${iniSemana(i) ? "semana-ini" : ""}">${x.fechado ? "" : conta[i]}</th>`).join("")}</tr></thead>
@@ -1868,6 +1868,7 @@ function telaRegras(c) {
     "<b>1 folga fixa</b> num dia da semana (segunda a sexta), sempre no mesmo dia.",
     "<b>A outra folga é no domingo.</b> Na semana em que a pessoa trabalha no domingo, essa folga vai para um dia da semana.",
     "<b>Ninguém folga no sábado.</b>",
+    ...(E.pessoas.some((p) => domingoDiaria(E, p)) ? ["<b>Gerência nesta loja:</b> o domingo é pago como <b>diária</b>, em revezamento no mês: <b>2 gerentes por domingo, 1 abrindo e 1 fechando</b>, até 8h cada. Esse domingo não entra na 5x2 (não conta nas horas da semana nem nos dias seguidos); na 5x2 o gerente folga todo domingo."] : []),
     "No máximo 5 dias seguidos de trabalho.",
   ])}
   ${bloco("Domingo", t.emp, [

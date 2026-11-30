@@ -414,3 +414,6 @@ body.movendo, body.movendo * { cursor: grabbing !important; user-select: none; }
 .chip-falta { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 99px; background: var(--sup); color: var(--texto); font-weight: 600; font-size: 12px; border: 1px solid color-mix(in srgb, var(--erro) 25%, transparent); }
 .chip-falta i { font-style: normal; color: var(--erro); font-weight: 700; }
 .link-fino { margin-left: auto; color: var(--erro); font-weight: 600; font-size: 12.5px; text-decoration: underline; text-underline-offset: 2px; }
+/* domingo da gerência pago como diária (SBC 1) */
+.tag-diaria { display: block; font-style: normal; font-size: .52rem; font-weight: 800; letter-spacing: .04em; line-height: 1.3; padding: 0 4px; margin-top: 1px; border-radius: 99px; background: var(--laranja); color: #fff; }
+.legenda .tag-diaria { display: inline-block; margin-right: 4px; width: auto; height: auto; }

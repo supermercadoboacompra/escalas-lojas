@@ -18,6 +18,11 @@ const AUSENCIA = ["X", "A", "V", "N", "L"];
 /* setores que podem entrar antes da abertura ou sair depois do fechamento quando o gerente mexe (vira aviso, não trava) */
 const SETORES_HORARIO_LIVRE = ["Gerência", "Açougue", "Produção"];
 const ehFolga = (c) => c && (c.t === "F" || c.t === "D");
+/* lojas em que o domingo da gerência é pago como diária, em revezamento (SBC 1, pedido de 30/11/2026):
+   o domingo trabalhado pelo gerente fica fora da 5x2 (não conta horas, dias seguidos nem folgas) */
+const LOJAS_DOMINGO_DIARIA_GERENCIA = ["001"];
+const domingoDiaria = (E, p) => !!(E && E.loja && LOJAS_DOMINGO_DIARIA_GERENCIA.includes(E.loja.cod) && p && p.setor === "Gerência" && !p.diarista);
+const ehDiariaDom = (E, p, x, c) => domingoDiaria(E, p) && x && x.w === 0 && c && c.t === "T";
 const ativos = (E) => E.pessoas.filter((p) => !p.fora);
 
 /* intervalo que a lei pede para cada tamanho de jornada */
@@ -39,6 +44,18 @@ function validarPessoa(E, p, o) {
   let seguidos = 0, fimAnt = null, domFolga = 0, domAntTrab = false;
   E.dias.forEach((x, i) => {
     const c = p.dias[i];
+    if (ehDiariaDom(E, p, x, c)) {
+      // diária de domingo da gerência: só as regras do dia (lei); para a 5x2 conta como domingo de folga
+      const trab = trabDe(c), alm = c.alm ? c.alm[1] - c.alm[0] : 0;
+      if (x.fechado) add("erro", i, "Escalado com a loja fechada", `A loja não abre em ${dataTxt(x)}${x.feriado ? " (" + x.feriado + ")" : ""}. Marque folga.`);
+      if (trab > 480) add("erro", i, `Diária de ${horasTxt(trab)}`, "A diária de domingo da gerência é de até 8h.");
+      if (trab > 360 && alm < 45) add("erro", i, "Almoço menor que 45 min", "Quem trabalha mais de 6h precisa de almoço de 45 min a 2h (acordo coletivo, cl. 22).");
+      if (alm > 120) add("erro", i, "Almoço maior que 2h", "O almoço pode ir até 2h (acordo coletivo, cl. 22).");
+      if (c.fim <= c.ini) add("erro", i, "Saída antes da entrada", "Confira os horários do dia.");
+      if (fimAnt != null && c.ini + 1440 - fimAnt < (R.interjornada || 660)) add("erro", i, "Menos de 11h de descanso", `Saiu às ${hm(fimAnt)} no dia anterior e entra às ${hm(c.ini)}. Entre um turno e outro precisa de 11h (CLT art. 66).`);
+      fimAnt = c.fim; seguidos = 0; domFolga++; domAntTrab = false;
+      return;
+    }
     if (c.t === "T") {
       const trab = trabDe(c), alm = c.alm ? c.alm[1] - c.alm[0] : 0;
       if (x.fechado) add("erro", i, "Escalado com a loja fechada", `A loja não abre em ${dataTxt(x)}${x.feriado ? " (" + x.feriado + ")" : ""}. Marque folga.`);
@@ -87,9 +104,10 @@ function validarPessoa(E, p, o) {
   if (domFolga < Math.min(minDom, domingos)) add("erro", null, `Só ${domFolga} domingo(s) de folga no mês`, `Regra da empresa: pelo menos ${minDom} domingos de folga no mês.`);
   (E.semanas || []).forEach((S) => {
     if (!S.cheia) return;
-    const folgas = S.dias.filter((i) => ehFolga(p.dias[i])).length;
+    const diaria = (i) => ehDiariaDom(E, p, E.dias[i], p.dias[i]);
+    const folgas = S.dias.filter((i) => ehFolga(p.dias[i]) || diaria(i)).length;
     const fer = S.dias.filter((i) => AUSENCIA.includes(p.dias[i].t)).length; // feriado fechado, afastamento e férias não contam como folga
-    const min = S.dias.reduce((a, i) => a + trabDe(p.dias[i]), 0);
+    const min = S.dias.reduce((a, i) => a + (diaria(i) ? 0 : trabDe(p.dias[i])), 0);
     const ini = E.dias[S.dias[0]], fim = E.dias[S.dias[S.dias.length - 1]];
     const sem = `semana de ${dataTxt(ini)} a ${dataTxt(fim)}`;
     if (folgas + fer < 2) add("erro", S.dias[0], `Só ${folgas} folga na ${sem}`, "Na escala 5x2 são 2 folgas por semana.");
@@ -194,4 +212,4 @@ function mudancas(E, P) {
   return out;
 }
 
-if (typeof module !== "undefined") module.exports = { indiceCobertura, hm, minDe, trabDe, validarPessoa, validarTudo, avisosLoja, mudancas, presenca, montarDia, saidaPara, limiteDia, intervaloPedido };
+if (typeof module !== "undefined") module.exports = { domingoDiaria, ehDiariaDom, indiceCobertura, hm, minDe, trabDe, validarPessoa, validarTudo, avisosLoja, mudancas, presenca, montarDia, saidaPara, limiteDia, intervaloPedido };
