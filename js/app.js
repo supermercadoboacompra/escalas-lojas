@@ -183,7 +183,7 @@ function menuEscalas() {
   const item = (id, nome, sub, n) => { const sel = (ABERTA ? ABERTA.id : "") === id;
     return `<button type="button" role="option" aria-selected="${sel}" class="ver-item${sel ? " sel" : ""}" data-ver="${esc(id)}"><span class="ver-txt"><b>${esc(nome)}</b><small>${esc(sub)}</small></span>${n ? `<span class="ver-estado erro">${bolErro(n)} para arrumar</span>` : `<span class="ver-estado ok">${ic("check")} sem erro</span>`}</button>`; };
   const sub = (v) => [v.atualizado_por || v.criado_por || "", v.atualizado_em ? quando(v.atualizado_em) : ""].filter(Boolean).join(" · ");
-  return `<div class="ver-menu" id="verMenu"><button type="button" class="ver-btn" id="verBtn" aria-haspopup="listbox" aria-expanded="false" aria-label="Escala aberta: ${esc(nomeAberta())}"><span class="ver-nome">${esc(ABERTA ? ABERTA.nome : "Escala padrão")}</span><span id="verBol">${bolErro(errosAberta())}</span>${ic("baixo")}</button><div class="ver-lista" role="listbox" hidden><p class="ver-titulo">Escolha a escala</p>${item("", "Escala padrão", "fixa · montada pelo escritório", ESC._erros)}${VERSOES.map((v) => item(v.id, v.nome, sub(v), v.erros)).join("")}</div></div>`;
+  return `<div class="ver-menu" id="verMenu"><button type="button" class="ver-btn" id="verBtn" aria-haspopup="listbox" aria-expanded="false" aria-label="Escala aberta: ${esc(nomeAberta())}"><span class="ver-nome">${esc(ABERTA ? ABERTA.nome : "Escala padrão")}</span><span id="verBol">${bolErro(errosAberta())}</span>${ic("baixo")}</button><div class="ver-lista" role="listbox" hidden><p class="ver-titulo">Escolha a escala</p>${item("", "Escala padrão", "fixa · montada pelo escritório", ESC._erros)}${VERSOES.map((v) => item(v.id, v.nome, ehSugestaoIA(v) ? "fixa · montada pelo escritório" : sub(v), v.erros)).join("")}</div></div>`;
 }
 function ligarMenuEscalas() {
   const m = $("#verMenu"); if (!m) return;
@@ -391,7 +391,9 @@ function alterar(fn, msg) {
   if (msg) toast(msg, { rotulo: "Desfazer", fn: desfazer });
   return true;
 }
-function depoisDeMexer() { recalcular(); if (ABERTA) agendarSalvar(); else { SUJO = MUD.length > 0 || ordemMudou() || JSON.stringify(E.turnos || {}) !== JSON.stringify(P.turnos || {}) || folgasFixasMudaram(); mostrarSalvo(); if (SUJO) salvarSozinha(); } render(); }
+/* a "Sugestão IA" é travada como a padrão (pedido do usuário, 30/11/2026): mexeu, vira uma escala nova sozinha */
+const ehSugestaoIA = (v) => !!(v && String(v.nome || "").trim().toLowerCase() === "sugestão ia");
+function depoisDeMexer() { recalcular(); if (ABERTA && ehSugestaoIA(ABERTA)) { SUJO = true; mostrarSalvo(); salvarSozinha(); } else if (ABERTA) agendarSalvar(); else { SUJO = MUD.length > 0 || ordemMudou() || JSON.stringify(E.turnos || {}) !== JSON.stringify(P.turnos || {}) || folgasFixasMudaram(); mostrarSalvo(); if (SUJO) salvarSozinha(); } render(); }
 /* FS/FQ cadastradas diferentes da padrão também contam como mexer */
 function folgasFixasMudaram() { const fx = (L) => JSON.stringify(L.pessoas.filter((p) => p.fs || p.fq || p.grupo).map((p) => [p.id, p.fs || 0, p.fq || 0, p.grupo || ""])); return fx(E) !== fx(P); }
 /* a ordem das pessoas mudou em relação à padrão? (arrastar também conta como mexer) */
@@ -399,7 +401,8 @@ function ordemMudou() { const ids = new Set(P.pessoas.map((p) => p.id)); return 
 /* mexeu na padrão: guarda na hora numa escala nova (mesmo com coisas para arrumar), para não perder nada */
 let _criando = false;
 async function salvarSozinha() {
-  if (_criando || ABERTA || travada()) return; _criando = true;
+  if (_criando || (ABERTA && !ehSugestaoIA(ABERTA)) || travada()) return; _criando = true;
+  const daIA = ehSugestaoIA(ABERTA);
   const nome = nomeLivre();
   const { data, error } = await SB.from("escalas_versoes").insert({ escala_id: ESC.id, nome, dados: E }).select("id,nome,criado_em,criado_por,atualizado_em,atualizado_por,versao").single();
   _criando = false;
@@ -408,7 +411,7 @@ async function salvarSozinha() {
   try { localStorage.setItem(chaveVer(), data.id); } catch (e) {}
   RESUMO = null; montarTopo(); render();
   _salvarT = 1; await salvarAgora();
-  toast(`Salva como "${data.nome}". Dá para trocar o nome no Início.`);
+  toast(daIA ? `A Sugestão IA é travada. O que você mexeu virou "${data.nome}". Dá para trocar o nome no Início.` : `Salva como "${data.nome}". Dá para trocar o nome no Início.`);
 }
 function desfazer() {
   if (travada() || !DESFAZER.length) return;
@@ -417,6 +420,7 @@ function desfazer() {
 function agendarSalvar() { clearTimeout(_salvarT); _salvarT = setTimeout(salvarAgora, 900); mostrarSalvo(); }
 async function salvarAgora() {
   if (!_salvarT || !ABERTA) return;
+  if (ehSugestaoIA(ABERTA)) { clearTimeout(_salvarT); _salvarT = null; return; } // travada: nunca grava por cima
   clearTimeout(_salvarT); _salvarT = null; _salvando = true; mostrarSalvo();
   const { data, error } = await SB.from("escalas_versoes").update({ dados: E }).eq("id", ABERTA.id).eq("versao", ABERTA.versao).select("versao,atualizado_em,atualizado_por");
   _salvando = false;
@@ -450,8 +454,9 @@ function salvarComNome(copia) {
     setTimeout(() => { const i = $("#nomeEsc", m); if (i) { i.focus(); i.select(); } }, 50);
   });
 }
-async function botaoSalvar() { if (travada()) return; if (!ABERTA) { await salvarComNome(); return; } _salvarT = _salvarT || 1; await salvarAgora(); if (!_erroSalvar) toast(`"${ABERTA.nome}" salva.`); }
+async function botaoSalvar() { if (travada()) return; if (ehSugestaoIA(ABERTA)) { await salvarComNome(true); return; } if (!ABERTA) { await salvarComNome(); return; } _salvarT = _salvarT || 1; await salvarAgora(); if (!_erroSalvar) toast(`"${ABERTA.nome}" salva.`); }
 function renomearVersao(v) {
+  if (ehSugestaoIA(v)) { toast("A Sugestão IA é travada: não muda de nome."); return; }
   modal(`<h2>Mudar o nome</h2><label class="campo"><span>Nome da escala</span><input id="novoNome" maxlength="60" value="${esc(v.nome)}"></label>`, [{ rotulo: "Cancelar" }, { rotulo: "Salvar", tipo: "primario", fn: async (f) => {
     const nome = $("#novoNome", f).value.trim(); if (!nome) return false;
     if (VERSOES.some((x) => x.id !== v.id && x.nome.toLowerCase() === nome.toLowerCase())) { toast("Já tem uma escala com esse nome."); return false; }
@@ -462,6 +467,7 @@ function renomearVersao(v) {
   } }]);
 }
 function apagarVersao(v) {
+  if (ehSugestaoIA(v)) { toast("A Sugestão IA é travada: não dá para apagar."); return; }
   modal(`<h2>Apagar "${esc(v.nome)}"?</h2><p>Esta escala some. A escala padrão e as outras continuam.</p>`, [{ rotulo: "Cancelar" }, { rotulo: "Apagar", tipo: "perigo", fn: async () => {
     const { error } = await SB.from("escalas_versoes").delete().eq("id", v.id);
     if (error) { toast("Não consegui apagar: " + error.message); return false; }
@@ -596,7 +602,7 @@ function telaInicio(c) {
       ${lancada ? `<span class="estado-g ok">${ic("cadeado")} Lançada</span>` : v.erros.length ? `<a class="estado-g erro" href="#/avisos"><span class="bol-erro">${v.erros.length}</span> ${v.erros.length === 1 ? "coisa para arrumar" : "coisas para arrumar"}</a>` : `<span class="estado-g pronto">${ic("check")} Pronta para lançar</span>`}
     </div>
     ${lancada ? `<div class="faixa-fina ok">${ic("cadeado")}<span>Lançada a escala <b>"${esc(nomeAberta())}"</b> em ${esc(quando(ESC.lancada_em))} por ${esc(ESC.lancada_por || "")}.</span><button class="link-fino" id="reabrir">Reabrir para mudar</button></div>`
-      : `<div class="faixa-fina ${SUJO ? "erro" : "neutra"}"><span>Aberta agora: <b>${esc(nomeAberta())}</b>${!ABERTA ? (SUJO ? ". Você mexeu e ainda não salvou." : ". Ela é fixa: se mexer, vira uma escala sua e se salva sozinha.") : ". As mudanças se salvam sozinhas."}</span>${SUJO ? `<button class="link-fino" id="salvarJa">Salvar com nome</button>` : ""}</div>`}
+      : `<div class="faixa-fina ${SUJO ? "erro" : "neutra"}"><span>Aberta agora: <b>${esc(nomeAberta())}</b>${!ABERTA || ehSugestaoIA(ABERTA) ? (SUJO ? ". Você mexeu e ainda não salvou." : ". Ela é fixa: se mexer, vira uma escala sua e se salva sozinha.") : ". As mudanças se salvam sozinhas."}</span>${SUJO ? `<button class="link-fino" id="salvarJa">Salvar com nome</button>` : ""}</div>`}
     ${mesEmBarras()}
     <div class="numeros">
       <div class="numero ${v.erros.length ? "vermelho" : "verde"}"><b data-conta="${v.erros.length}">${v.erros.length}</b><span>${v.erros.length === 1 ? "coisa para arrumar" : "coisas para arrumar"}</span></div>
@@ -614,9 +620,9 @@ function telaInicio(c) {
     <p class="dica">A escala padrão é a que veio pronta e nunca muda. As outras são as que vocês salvaram.</p>
     <table class="tab"><tbody>
       <tr><td><b>Escala padrão</b> ${bolErro(ESC._erros)} <span class="mini">fixa</span>${!lancada && !ABERTA ? ' <span class="status rascunho">aberta</span>' : ""}${lancada && !ESC.lancada_versao ? ` <span class="status lancada">lançada</span>` : ""}</td><td class="mini">montada pelo escritório</td><td style="text-align:right">${!lancada && ABERTA ? `<button class="btn" data-abrir="">Abrir</button>` : ""}</td></tr>
-      ${VERSOES.map((x) => `<tr><td><b>${esc(x.nome)}</b> ${bolErro(x.erros)}${!lancada && ABERTA && ABERTA.id === x.id ? ' <span class="status rascunho">aberta</span>' : ""}${lancada && ESC.lancada_versao === x.id ? ` <span class="status lancada">lançada</span>` : ""}</td>
+      ${VERSOES.map((x) => `<tr><td><b>${esc(x.nome)}</b> ${bolErro(x.erros)}${ehSugestaoIA(x) ? ' <span class="mini">fixa</span>' : ""}${!lancada && ABERTA && ABERTA.id === x.id ? ' <span class="status rascunho">aberta</span>' : ""}${lancada && ESC.lancada_versao === x.id ? ` <span class="status lancada">lançada</span>` : ""}</td>
         <td class="mini">${esc(x.atualizado_por || x.criado_por || "")} · ${esc(quando(x.atualizado_em))}</td>
-        <td style="text-align:right;white-space:nowrap">${lancada ? "" : `${ABERTA && ABERTA.id === x.id ? "" : `<button class="btn" data-abrir="${esc(x.id)}">Abrir</button> `}<button class="btn" data-renomear="${esc(x.id)}">Renomear</button> <button class="btn perigo" data-apagar="${esc(x.id)}">Apagar</button>`}</td></tr>`).join("")}
+        <td style="text-align:right;white-space:nowrap">${lancada ? "" : `${ABERTA && ABERTA.id === x.id ? "" : `<button class="btn" data-abrir="${esc(x.id)}">Abrir</button> `}${ehSugestaoIA(x) ? "" : `<button class="btn" data-renomear="${esc(x.id)}">Renomear</button> <button class="btn perigo" data-apagar="${esc(x.id)}">Apagar</button>`}`}</td></tr>`).join("")}
     </tbody></table>
     <div class="linha" style="margin-top:12px">${!lancada ? `<button class="btn" id="copiar">${ic("mais")} Salvar a aberta como uma escala nova</button>` : ""}<button class="btn" id="copiarMes">${ic("dir")} Copiar para outro mês</button></div>
   </section>
