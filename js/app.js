@@ -1214,7 +1214,8 @@ function abrirCelula(pid, i) {
   const sem = (E.semanas || []).find((S) => S.dias.includes(i));
   // outros dias que recebem o mesmo horário
   const alvos = () => {
-    const ok = (j) => j !== i && !E.dias[j].fechado;
+    const dd = (j) => domingoDiaria(E, p) && E.dias[j].w === 0;
+    const ok = (j) => j !== i && !E.dias[j].fechado && dd(j) === dd(i);
     if (alcance === "semana" && sem) return sem.dias.filter((j) => ok(j) && p.dias[j].t === "T");
     if (alcance === "mes") return E.dias.map((y, j) => j).filter((j) => ok(j) && p.dias[j].t === "T");
     if (alcance === "wd") return E.dias.map((y, j) => j).filter((j) => ok(j) && E.dias[j].w === x.w && ["T", "L", "F", "D"].includes(p.dias[j].t));
@@ -1232,7 +1233,7 @@ function abrirCelula(pid, i) {
       ${!cad.length ? `<p class="mini" style="margin:6px 0 0">${sug.length ? "Os horários acima são os mais usados no setor. " : ""}Guarde os turnos do setor para usar com um toque.</p>` : ""}</div>`;
   };
   const desenhar = () => {
-    const trab = trabDe(r), lim = limiteDia(p), alm = r.alm ? r.alm[1] - r.alm[0] : 0;
+    const diaria = domingoDiaria(E, p) && x.w === 0, trab = trabDe(r), lim = diaria ? 480 : limiteDia(p), alm = r.alm ? r.alm[1] - r.alm[0] : 0;
     const temp = clone(p); temp.dias[i] = r;
     const outros = r.t === "T" ? alvos() : [];
     outros.forEach((j) => { temp.dias[j] = ajustarParaDia(r, j, p); });
@@ -1272,7 +1273,7 @@ function abrirCelula(pid, i) {
           
         </div>
         <p class="mini" style="margin:-4px 0 0">Digite os horários com números (ex.: 0830 vira 08:30). Sem intervalo: deixe os dois campos do intervalo em branco.</p>
-        <div class="resumo-dia">Trabalha <b>${horasTxt(trab)}</b> neste dia${r.alm ? ` · intervalo das ${hm(r.alm[0])} às ${hm(r.alm[1])}` : ""}<br><span class="dica">O normal para ${p.horas}h por semana é ${horasTxt(lim)} por dia.</span>
+        <div class="resumo-dia">Trabalha <b>${horasTxt(trab)}</b> neste dia${r.alm ? ` · intervalo das ${hm(r.alm[0])} às ${hm(r.alm[1])}` : ""}<br><span class="dica">${diaria ? "Domingo da gerência: diária de até 8h, fora da 5x2." : `O normal para ${p.horas}h por semana é ${horasTxt(lim)} por dia.`}</span>
         ${trab !== lim && !travar ? `<br><button class="btn" id="acertar" style="margin-top:8px">Acertar a saída para fechar ${horasTxt(lim)}</button>` : ""}</div>
         ${!travar ? `<div class="alcance">
           ${sem ? `<label class="marcar"><input type="checkbox" data-alc="semana" ${alcance === "semana" ? "checked" : ""}><span>Usar este horário em todos os dias de trabalho desta semana</span></label>` : ""}
@@ -1308,7 +1309,7 @@ function abrirCelula(pid, i) {
     $$("[data-del]", pn).forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); apagarTurno(p.setor, b.dataset.del, desenhar); }));
     if (g("#tEditar")) g("#tEditar").onclick = () => { editandoTurnos = !editandoTurnos; desenhar(); };
     if (g("#tNovo")) g("#tNovo").onclick = () => guardarTurno(p.setor, r, desenhar);
-        if (g("#acertar")) g("#acertar").onclick = () => { r.fim = r.ini + limiteDia(p) + (r.alm ? r.alm[1] - r.alm[0] : 0); desenhar(); };
+        if (g("#acertar")) g("#acertar").onclick = () => { r.fim = r.ini + (domingoDiaria(E, p) && x.w === 0 ? 480 : limiteDia(p)) + (r.alm ? r.alm[1] - r.alm[0] : 0); desenhar(); };
     $$("[data-alc]", pn).forEach((el) => (el.onchange = () => { alcance = el.checked ? el.dataset.alc : ""; desenhar(); }));
     $$("[data-j]", pn).forEach((b) => (b.onclick = () => {
       const j = +b.dataset.j, de = p.dias[j];
