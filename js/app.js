@@ -362,7 +362,7 @@ function sanear(A, B) {
     saidaMax: horaCombinada(p.saidaMax), entradaMin: horaCombinada(p.entradaMin),
     entradaAtual: n(p.entradaAtual), semDomingo: !!p.semDomingo, semFeriado: !!p.semFeriado, novo: !!p.novo, subGerente: !!p.subGerente, grupo: ["A", "I", "F"].includes(p.grupo) ? p.grupo : null,
     fs: +p.fs >= 1 && +p.fs <= 5 ? +p.fs : null, fq: +p.fq >= 1 && +p.fq <= 5 && +p.fq !== +p.fs ? +p.fq : null,
-    vaga: !!p.vaga, diarista: !!p.diarista, inicio: /^\d{4}-\d{2}-\d{2}$/.test(String(p.inicio || "")) ? String(p.inicio) : null,
+    vaga: !!p.vaga, diarista: !!p.diarista, domingoGer: !!p.domingoGer, inicio: /^\d{4}-\d{2}-\d{2}$/.test(String(p.inicio || "")) ? String(p.inicio) : null,
     fora: p.fora ? { motivo: t(p.fora.motivo, 60) } : undefined,
     dias: B.dias.map((x, i) => {
       const c = (p.dias || [])[i] || {};
@@ -370,7 +370,7 @@ function sanear(A, B) {
       return { t: ["F", "D", "X", "A", "V", "N", "L"].includes(c.t) ? c.t : p.diarista ? "L" : "F" };
     }),
   }));
-  out.pessoas.forEach((p) => { if (!p.fora) delete p.fora; if (p.chave == null) delete p.chave; if (!p.vaga) delete p.vaga; if (!p.diarista) delete p.diarista; if (!p.inicio) delete p.inicio; if (!p.fs || p.diarista) delete p.fs; if (!p.fq || p.diarista) delete p.fq; if (!p.grupo) delete p.grupo; });
+  out.pessoas.forEach((p) => { if (!p.fora) delete p.fora; if (p.chave == null) delete p.chave; if (!p.vaga) delete p.vaga; if (!p.diarista) delete p.diarista; if (!p.domingoGer) delete p.domingoGer; if (!p.inicio) delete p.inicio; if (!p.fs || p.diarista) delete p.fs; if (!p.fq || p.diarista) delete p.fq; if (!p.grupo) delete p.grupo; });
   // turnos por setor cadastrados pela loja
   const fonteT = (A && A.turnos && typeof A.turnos === "object") ? A.turnos : (B.turnos && typeof B.turnos === "object" ? B.turnos : {});
   out.turnos = {};
@@ -693,7 +693,7 @@ function montarCopia(D, S) {
     S.pessoas.forEach((p) => {
       const q = D.pessoas.find((x) => mesmo(x, p));
       const nova = clone(q || p);
-      ["nome", "nomeCompleto", "setor", "horas", "turno", "saidaMax", "entradaMin", "semDomingo", "semFeriado", "subGerente", "vaga", "diarista", "inicio", "fora"].forEach((k) => { if (p[k] !== undefined) nova[k] = clone(p[k]); else delete nova[k]; });
+      ["nome", "nomeCompleto", "setor", "horas", "turno", "saidaMax", "entradaMin", "semDomingo", "semFeriado", "subGerente", "vaga", "diarista", "domingoGer", "inicio", "fora"].forEach((k) => { if (p[k] !== undefined) nova[k] = clone(p[k]); else delete nova[k]; });
       nova.dias = D.dias.map((x, j) => {
         const i = deOnde[j], c = i >= 0 ? p.dias[i] : null;
         if (x.fechado) return q ? clone(q.dias[j]) : { t: "X" };
@@ -843,7 +843,8 @@ const vagas = () => E.pessoas.filter((p) => p.vaga && !p.fora);
 /* diaristas incluídos pelo gerente: pessoa de fora paga pelo dia, para cobrir dias ou horários */
 const diaristasQ = () => E.pessoas.filter((p) => p.diarista && !p.fora);
 const SELO_DIARISTA = '<span class="selo-diarista">DIARISTA</span>';
-const seloDe = (p) => (p.vaga ? '<span class="selo-vaga">VAGA</span>' : p.diarista ? SELO_DIARISTA : "");
+const SELO_GER_DOM = '<span class="selo-diarista selo-gerdom">GERÊNCIA DOM</span>';
+const seloDe = (p) => (p.vaga ? '<span class="selo-vaga">VAGA</span>' : p.domingoGer ? SELO_GER_DOM : p.diarista ? SELO_DIARISTA : "");
 const diasDoDiarista = (p) => E.dias.filter((x, i) => p.dias[i].t === "T").length;
 function proximoNomeDiarista(setor) {
   let k = 1; while (E.pessoas.some((p) => p.nome === `Diarista ${setor} ${k}`)) k++;
@@ -1360,7 +1361,7 @@ function abrirPessoa(pid) {
   const pn = abrirPainel(`
     <div class="painel-topo"><button class="btn-icone" id="fechar" aria-label="Fechar">${ic("fechar")}</button><div><h2>${esc(p.nome)}</h2><p class="dica" style="margin:0">${esc(p.nomeCompleto || "")}${p.cargo ? " · " + esc(p.cargo) : ""}</p></div></div>
     ${p.fora ? `<div class="faixa aviso">Fora da escala${p.fora.motivo ? ": " + esc(p.fora.motivo) : ""}.</div>` : ""}
-    ${p.diarista ? `<div class="faixa aviso">${SELO_DIARISTA}<div>Pessoa de fora paga pelo dia, até 8h por dia. Vem <b>${diasDoDiarista(p)} ${diasDoDiarista(p) === 1 ? "dia" : "dias"}</b> neste mês. Conta na cobertura do setor${p.setor === "Gerência" ? " e na regra de 1 gerente na abertura e 1 no fechamento" : ""}. As regras da 5x2 (folgas, domingos, horas da semana) não valem para diarista. Toque nos dias da escala para marcar quando vem.</div></div>
+    ${p.domingoGer ? `<div class="faixa aviso">${SELO_GER_DOM}<div>Entra só no revezamento dos domingos da gerência (ex.: dono). Vem <b>${diasDoDiarista(p)} ${diasDoDiarista(p) === 1 ? "domingo" : "domingos"}</b> neste mês. Conta na regra de 1 gerente na abertura e 1 no fechamento. As regras da 5x2 não valem. Toque nos domingos da escala para marcar quando vem.</div></div>` : p.diarista ? `<div class="faixa aviso">${SELO_DIARISTA}<div>Pessoa de fora paga pelo dia, até 8h por dia. Vem <b>${diasDoDiarista(p)} ${diasDoDiarista(p) === 1 ? "dia" : "dias"}</b> neste mês. Conta na cobertura do setor${p.setor === "Gerência" ? " e na regra de 1 gerente na abertura e 1 no fechamento" : ""}. As regras da 5x2 (folgas, domingos, horas da semana) não valem para diarista. Toque nos dias da escala para marcar quando vem.</div></div>
     <label class="campo"><span>Nome</span><input id="pNomeVaga" maxlength="60" value="${esc(p.nome)}" ${travar ? "disabled" : ""}></label>` : ""}
     ${p.vaga ? `<div class="faixa aviso"><span class="selo-vaga">VAGA</span><div>Ainda vai ser contratada. Quando a pessoa entrar e aparecer na Senior, o aviso "Entrou na Senior" mostra o botão para ela ocupar esta vaga com estes horários e folgas.</div></div>
     <div class="horarios">
@@ -1423,7 +1424,8 @@ function incluirPessoa(pre) {
   const setorPre = setores.find((s) => norm(pre.setor).includes(norm(s)) || norm(s).includes(norm(pre.setor) || "§")) || pre.setorEscala || "";
   const vagaPre = !!pre.vaga && pre.chave == null;
   modal(`<h2>Incluir pessoa</h2>
-    ${pre.chave != null ? "" : `<div class="escolha" id="nTipo"><button data-tipo="p" class="${vagaPre ? "" : "sel"}">Pessoa do quadro</button><button data-tipo="v" class="${vagaPre ? "sel" : ""}">Vaga: ainda vai contratar</button><button data-tipo="d">Diarista: cobre dias ou horários</button></div>`}
+    ${pre.chave != null ? "" : `<div class="escolha" id="nTipo"><button data-tipo="p" class="${vagaPre ? "" : "sel"}">Pessoa do quadro</button><button data-tipo="v" class="${vagaPre ? "sel" : ""}">Vaga: ainda vai contratar</button><button data-tipo="d">Diarista: cobre dias ou horários</button>${E.pessoas.some((p) => domingoDiaria(E, p)) ? `<button data-tipo="g">Gerência só no domingo (dono ou outra pessoa)</button>` : ""}</div>
+    <div id="nGerC" class="escolha" style="display:none"><button type="button" data-ger="abre" class="sel">Abre (até 14h)</button><button type="button" data-ger="fecha">Fecha (a partir das 14h)</button></div>`}
     <p class="dica" id="nDica"></p>
     <label class="campo"><span id="nNomeRot">Nome</span><input id="nNome" placeholder="Nome e sobrenome" value="${esc(pre.nome || "")}"></label>
     <div class="horarios"><label class="campo"><span>Setor</span><select id="nSetor">${setores.map((s) => `<option ${s === setorPre ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label>
@@ -1439,7 +1441,24 @@ function incluirPessoa(pre) {
     <label class="campo" id="nFixaC"><span>Folga fixa</span><select id="nFixa"><option value="">Igual à de um colega do setor</option>${[1, 2, 3, 4, 5].map((w) => `<option value="${w}">${DIAS_SEM[w]}</option>`).join("")}</select></label></div>
     <label class="campo" id="nInicioC"><span>Começa no dia</span><select id="nInicio">${E.dias.map((x, k) => `<option value="${x.iso}">${DIAS_CURTO[x.w]} ${dataTxt(x)}${k === 0 ? " (mês todo)" : ""}</option>`).join("")}</select></label>`,
   [{ rotulo: "Cancelar" }, { rotulo: "Incluir", tipo: "primario", fn: (m) => {
-    const ehVaga = !!$("#nTipo [data-tipo='v'].sel", m), ehDia = !!$("#nTipo [data-tipo='d'].sel", m);
+    const ehVaga = !!$("#nTipo [data-tipo='v'].sel", m), ehDia = !!$("#nTipo [data-tipo='d'].sel", m), ehGer = !!$("#nTipo [data-tipo='g'].sel", m);
+    if (ehGer) {
+      // gerência só no domingo (dono ou outra pessoa): entra no revezamento dos domingos marcados, abrindo ou fechando
+      const nome = $("#nNome", m).value.trim();
+      if (nome.length < 3) { toast("Escreva o nome."); return false; }
+      const marcados = new Set($$(".cal-dia button.sel", m).map((b) => +b.dataset.k));
+      const abre = !!$("#nGerC [data-ger='abre'].sel", m);
+      const ng = { id: "g" + Date.now().toString(36), nome, nomeCompleto: nome, cargo: "Gerência no domingo", setor: "Gerência", horas: 42, novo: true, diarista: true, domingoGer: true, entradaAtual: null, turno: null, saidaMax: null, entradaMin: null, semDomingo: false, semFeriado: false, dias: [] };
+      ng.dias = E.dias.map((x, k) => {
+        if (!marcados.has(k) || x.fechado || x.w !== 0 || x.ws == null) return { t: "L" };
+        const ini = abre ? x.ws : Math.max(840, x.ws), fim = abre ? Math.min(840, x.we) : x.we;
+        return montarDia(ini, fim, null, fim - ini > 375 ? 60 : fim - ini > 240 ? 15 : 0);
+      });
+      const n = ng.dias.filter((c) => c.t === "T").length;
+      alterar(() => { E.pessoas.push(ng); }, n ? `${nome} incluído na gerência de domingo: ${n} ${n === 1 ? "domingo" : "domingos"} no mês.` : `${nome} incluído. Toque nos domingos da escala para marcar quando vem.`);
+      setTimeout(() => abrirPessoa(ng.id), 50);
+      return;
+    }
     const setor = $("#nSetor", m).value, horas = +$("#nHoras", m).value, ini = +$("#nIni", m).value, fixa = $("#nFixa", m).value;
     if (ehDia) {
       // diarista: vem só nos dias marcados no calendário (pode ser um dia só, ou nenhum e marca depois)
@@ -1481,7 +1500,21 @@ function incluirPessoa(pre) {
   setTimeout(() => {
     const f = $$(".modal-fundo").pop(); if (!f) return;
     const ajustar = () => {
-      const v = !!$("#nTipo [data-tipo='v'].sel", f), d = !!$("#nTipo [data-tipo='d'].sel", f);
+      const v = !!$("#nTipo [data-tipo='v'].sel", f), g = !!$("#nTipo [data-tipo='g'].sel", f), d = g || !!$("#nTipo [data-tipo='d'].sel", f);
+      $("#nGerC", f).style.display = g ? "" : "none";
+      $("#nSetor", f).closest(".campo").style.display = g ? "none" : "";
+      $(".cal-atalhos [data-w='6']", f).style.display = g ? "none" : "";
+      $("#nHorasDia", f).closest(".campo").style.display = g ? "none" : "";
+      $("#nIni", f).closest(".campo").style.display = g ? "none" : "";
+      botoesDia.forEach((b) => { if (E.dias[+b.dataset.k].w !== 0 || E.dias[+b.dataset.k].fechado) { b.disabled = g || E.dias[+b.dataset.k].fechado; if (g) marcar(b, false); } });
+      if (g) {
+        $("#nDica", f).textContent = "Para quem entra só no revezamento dos domingos da gerência (por exemplo, os donos). Marque os domingos e se a pessoa abre ou fecha. Conta na regra de gerente na abertura e no fechamento. As regras da 5x2 não valem.";
+        $("#nNomeRot", f).textContent = "Nome";
+        $("#nNome", f).placeholder = "Nome de quem vem no domingo";
+        $("#nInicioC", f).style.display = "none";
+        contar();
+        return;
+      }
       $("#nHorasC", f).style.display = d ? "none" : "";
       $("#nFixaC", f).style.display = d ? "none" : "";
       $("#nDiasC", f).style.display = d ? "" : "none";
@@ -1513,6 +1546,7 @@ function incluirPessoa(pre) {
       doDia.forEach((b, j) => setTimeout(() => marcar(b, !todos), j * 40));
       setTimeout(contar, doDia.length * 40 + 10);
     }));
+    $$("#nGerC [data-ger]", f).forEach((b) => (b.onclick = () => $$("#nGerC [data-ger]", f).forEach((o) => o.classList.toggle("sel", o === b))));
     const lp = $(".cal-atalhos [data-limpar]", f); if (lp) lp.onclick = () => { botoesDia.forEach((b) => marcar(b, false)); contar(); };
     ajustar();
     const n = $("#nNome", f); if (n) n.focus();

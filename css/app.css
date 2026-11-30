@@ -417,3 +417,4 @@ body.movendo, body.movendo * { cursor: grabbing !important; user-select: none; }
 /* domingo da gerência pago como diária (SBC 1) */
 .tag-diaria { display: block; font-style: normal; font-size: .52rem; font-weight: 800; letter-spacing: .04em; line-height: 1.3; padding: 0 4px; margin-top: 1px; border-radius: 99px; background: var(--laranja); color: #fff; }
 .legenda .tag-diaria { display: inline-block; margin-right: 4px; width: auto; height: auto; }
+.selo-gerdom { background: var(--acento, #2f6f4f); }

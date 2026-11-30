@@ -74,6 +74,7 @@ function validarPessoa(E, p, o) {
       if (trab > 240 && trab <= 360 && alm < 15) add("erro", i, "Falta a pausa de 15 min", "Quem trabalha de 4h a 6h precisa de pausa de 15 min (CLT art. 71).");
       if (c.fim <= c.ini) add("erro", i, "Saída antes da entrada", "Confira os horários do dia.");
       if (fimAnt != null && c.ini + 1440 - fimAnt < (R.interjornada || 660)) add("erro", i, "Menos de 11h de descanso", `Saiu às ${hm(fimAnt)} no dia anterior e entra às ${hm(c.ini)}. Entre um turno e outro precisa de 11h (CLT art. 66).`);
+      if (p.domingoGer && x.w !== 0) add("erro", i, "Só vem no domingo", "Esta pessoa entra só no revezamento dos domingos da gerência.");
       seguidos++;
       fimAnt = c.fim;
       if (!dia5x2) return; // diarista: as regras abaixo são da escala 5x2 dos contratados
