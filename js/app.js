@@ -1225,6 +1225,7 @@ function abrirCelula(pid, i) {
     const ok = (j) => j !== i && !E.dias[j].fechado && dd(j) === dd(i);
     if (alcance === "semana" && sem) return sem.dias.filter((j) => ok(j) && p.dias[j].t === "T");
     if (alcance === "mes") return E.dias.map((y, j) => j).filter((j) => ok(j) && p.dias[j].t === "T");
+    if (alcance === "dsem") return E.dias.map((y, j) => j).filter((j) => ok(j) && E.dias[j].w === x.w && p.dias[j].t === "T");
     if (alcance === "wd") return E.dias.map((y, j) => j).filter((j) => ok(j) && E.dias[j].w === x.w && ["T", "L", "F", "D"].includes(p.dias[j].t));
     return [];
   };
@@ -1284,6 +1285,7 @@ function abrirCelula(pid, i) {
         ${trab !== lim && !travar ? `<br><button class="btn" id="acertar" style="margin-top:8px">Acertar a saída para fechar ${horasTxt(lim)}</button>` : ""}</div>
         ${!travar ? `<div class="alcance">
           ${sem ? `<label class="marcar"><input type="checkbox" data-alc="semana" ${alcance === "semana" ? "checked" : ""}><span>Usar este horário em todos os dias de trabalho desta semana</span></label>` : ""}
+          <label class="marcar"><input type="checkbox" data-alc="dsem" ${alcance === "dsem" ? "checked" : ""}><span>Usar este horário em ${x.w === 0 || x.w === 6 ? "todos os <b>" + esc(DIAS_SEM[x.w]) + "s</b>" : "todas as <b>" + esc(DIAS_SEM[x.w]) + "s-feiras</b>"} de trabalho deste mês</span></label>
           <label class="marcar"><input type="checkbox" data-alc="mes" ${alcance === "mes" ? "checked" : ""}><span>Usar este horário em todos os dias de trabalho deste mês</span></label>
           ${alcance ? `<p class="mini" style="margin:0">Vale para ${nTrab(outros)} ${nTrab(outros) === 1 ? "dia" : "dias"}. As folgas não mudam; em dia que a loja abre ou fecha em outro horário, o horário se ajusta.</p>` : ""}</div>` : ""}
       ` : !travar && sem && (r.t === "F" || r.t === "D") ? `
@@ -1876,7 +1878,7 @@ function telaAjuda(c) {
       <li><div><b>"Incluir pessoa"</b> serve para quem entrou agora. A escala dela começa igual à de um colega do setor.</div></li>
       <li><div><b>Vaga</b> (em "Incluir pessoa"): para quem ainda vai ser contratado. Entra na escala com horário, folga fixa e dia de início, aparece com o selo VAGA e conta na cobertura. Quando a pessoa entrar na Senior, o aviso dela tem o botão "Ocupar a vaga".</div></li>
       <li><div><b>Diarista</b> (em "Incluir pessoa"): pessoa de fora paga pelo dia, até 8h, para cobrir dias ou horários. Ex.: o gerente folga todo domingo; inclua um diarista na Gerência que vem todos os domingos e o erro de gerente na abertura/fechamento some. As regras da 5x2 não valem para diarista.</div></li>
-      <li><div><b>Mesmo horário no mês todo:</b> ao mudar o horário de um dia, marque "Usar este horário em todos os dias de trabalho deste mês". As folgas não mudam.</div></li>
+      <li><div><b>Mesmo horário no mês todo:</b> ao mudar o horário de um dia, marque "Usar este horário em todos os dias de trabalho deste mês". Para um dia da semana só (ex.: toda segunda), marque "Usar este horário em todas as segundas-feiras de trabalho deste mês". As folgas não mudam.</div></li>
       <li><div><b>"Dia a dia"</b> (dentro de "Movimento e pessoas", no fim da página) mostra quem está na loja em cada hora, setor por setor, e se o número de pessoas dá conta do movimento.</div></li>
       <li><div><b>"O que arrumar"</b> lista o que quebra alguma regra. Tudo vermelho precisa ser arrumado antes de lançar. O amarelo é só aviso.</div></li>
       <li><div><b>"Lançar escala"</b> no Início. A escala fica travada e o escritório vê que a sua loja lançou. Para mudar depois, toque em "Reabrir".</div></li>
