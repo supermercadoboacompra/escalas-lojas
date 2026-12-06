@@ -418,3 +418,25 @@ body.movendo, body.movendo * { cursor: grabbing !important; user-select: none; }
 .tag-diaria { display: block; font-style: normal; font-size: .52rem; font-weight: 800; letter-spacing: .04em; line-height: 1.3; padding: 0 4px; margin-top: 1px; border-radius: 99px; background: var(--laranja); color: #fff; }
 .legenda .tag-diaria { display: inline-block; margin-right: 4px; width: auto; height: auto; }
 .selo-gerdom { background: var(--acento, #2f6f4f); }
+
+/* aba Cobertura */
+.cv-link { color: var(--acento); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.cv-tab th.n, .cv-tab td.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cv-tab td { vertical-align: middle; }
+.cv-tab tr.aberto td { background: var(--sup2); }
+.cv-pct { display: flex; align-items: center; gap: 10px; min-width: 170px; }
+.cv-pct .pct { min-width: 58px; text-align: right; font-variant-numeric: tabular-nums; }
+.cv-barra { flex: 1; height: 8px; background: var(--sup2); border-radius: 99px; overflow: hidden; }
+.cv-barra .cob-barra { height: 100%; border-radius: 99px; transition: width .4s ease; }
+.cv-tab tr.cv-det td { background: var(--sup2); padding: 14px 16px 18px; }
+.cv-detalhe { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; }
+.cv-detalhe h3 { margin: 0 0 8px; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--texto3); }
+.cv-detalhe p { margin: 0 0 10px; }
+.cv-dias { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.cv-dia { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 46px; padding: 6px 4px; border-radius: 8px; background: var(--sup); border: 1px solid var(--borda); }
+.cv-dia small { font-size: .7rem; color: var(--texto3); }
+.cv-dia b { font-variant-numeric: tabular-nums; }
+.cv-dia.verde b { color: var(--ok); } .cv-dia.amarelo b { color: var(--aviso); } .cv-dia.vermelho b { color: var(--erro); }
+.cv-piores { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.cv-sem .cob { min-width: 52px; font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) { .cv-pct { min-width: 0; } .cv-barra { display: none; } .cv-tab td, .cv-tab th { padding: 8px 6px; } }

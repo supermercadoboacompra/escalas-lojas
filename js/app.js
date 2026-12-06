@@ -340,7 +340,7 @@ function cartaoCobertura() {
       <div class="numero"><b>${Math.round(COB.horasSobrando).toLocaleString("pt-BR")}h</b><span>sobrando no mês (gente além do movimento)</span></div>
     </div>
     <p class="dica">Tem hora faltando e hora sobrando ao mesmo tempo? Dá para melhorar mudando entrada, saída ou almoço para o horário de pico (veja "Movimento e pessoas").</p>
-    <details class="abre"><summary>Cobertura de cada setor</summary><div><div class="hbarras">${COB.setores.map((s) => `<div class="hbarra" title="${esc(s.setor)}: ${pct(s.pct)}"><span class="hb-nome">${esc(s.setor)}</span><div class="hb-pista"><div class="barra cob-barra ${corPct(s.pct, 0.85, 0.75)}" style="width:${Math.min(100, s.pct * 100)}%"></div></div><span class="hb-val">${pct(s.pct)}</span></div>`).join("")}</div></div></details>
+    <p><a href="#/cobertura" class="cv-link">Ver a cobertura em detalhe e simular 1 pessoa a mais</a></p><details class="abre"><summary>Cobertura de cada setor</summary><div><div class="hbarras">${COB.setores.map((s) => `<div class="hbarra" title="${esc(s.setor)}: ${pct(s.pct)}"><span class="hb-nome">${esc(s.setor)}</span><div class="hb-pista"><div class="barra cob-barra ${corPct(s.pct, 0.85, 0.75)}" style="width:${Math.min(100, s.pct * 100)}%"></div></div><span class="hb-val">${pct(s.pct)}</span></div>`).join("")}</div></div></details>
   </section>`;
 }
 /* A escala que o gerente grava pode ter qualquer coisa. Ao abrir, a estrutura do mês vem sempre do padrão
@@ -527,7 +527,7 @@ function montarTopo() {
 }
 function montarAbas(rota) {
   const n = VAL ? VAL.erros.length : 0;
-  const abas = ESC ? [["inicio", "Início"], ["escala", "Escala do mês"], ...(tem6x1() ? [["6x1", "Escala 6x1"]] : []), ["equipe", "Equipe"], ["movimento", "Movimento e pessoas"], ["avisos", "O que arrumar" + (n ? ` <span class="selo-n">${n}</span>` : "")], ["regras", "Regras"], ["ajuda", "Como usar"]] : [];
+  const abas = ESC ? [["inicio", "Início"], ["escala", "Escala do mês"], ...(tem6x1() ? [["6x1", "Escala 6x1"]] : []), ["equipe", "Equipe"], ["movimento", "Movimento e pessoas"], ["cobertura", "Cobertura"], ["avisos", "O que arrumar" + (n ? ` <span class="selo-n">${n}</span>` : "")], ["regras", "Regras"], ["ajuda", "Como usar"]] : [];
   if (ehAdmin()) abas.unshift(["lojas", "Todas as lojas"]);
   $("#abas").innerHTML = abas.map(([k, t]) => `<a href="#/${k}" class="${k === rota ? "ativa" : ""}">${t}</a>`).join("");
 }
@@ -539,7 +539,7 @@ function render() {
   montarAbas(rota);
   if (_cabFixo) { window.removeEventListener("scroll", _cabFixo.atualizar); window.removeEventListener("resize", _cabFixo.medir); _cabFixo.el.remove(); _cabFixo = null; }   // cabeçalho preso da grade some ao trocar de tela
   const c = $("#conteudo");
-  ({ lojas: telaLojas, inicio: telaInicio, escala: telaEscala, "6x1": telaSeisUm, dia: telaDia, equipe: telaEquipe, movimento: telaMovimento, avisos: telaAvisos, regras: telaRegras, ajuda: telaAjuda }[rota] || telaInicio)(c);
+  ({ lojas: telaLojas, inicio: telaInicio, escala: telaEscala, "6x1": telaSeisUm, dia: telaDia, equipe: telaEquipe, movimento: telaMovimento, cobertura: telaCobertura, avisos: telaAvisos, regras: telaRegras, ajuda: telaAjuda }[rota] || telaInicio)(c);
 }
 
 /* ================= TODAS AS LOJAS (admin) ================= */
@@ -1445,7 +1445,7 @@ function incluirPessoa(pre) {
       </div>
       <label class="campo"><span>Horas no dia</span><select id="nHorasDia">${[[480, "8h"], [360, "6h"], [240, "4h"]].map(([m, t]) => `<option value="${m}">${t}</option>`).join("")}</select></label>
     </div>
-    <div class="horarios"><label class="campo"><span>Entrada de costume</span><select id="nIni">${opcoesHora(495, 300, 1320)}</select></label>
+    <div class="horarios"><label class="campo"><span>Entrada de costume</span><select id="nIni">${opcoesHora(pre.ini || 495, 300, 1320)}</select></label>
     <label class="campo" id="nFixaC"><span>Folga fixa</span><select id="nFixa"><option value="">Igual à de um colega do setor</option>${[1, 2, 3, 4, 5].map((w) => `<option value="${w}">${DIAS_SEM[w]}</option>`).join("")}</select></label></div>
     <label class="campo" id="nInicioC"><span>Começa no dia</span><select id="nInicio">${E.dias.map((x, k) => `<option value="${x.iso}">${DIAS_CURTO[x.w]} ${dataTxt(x)}${k === 0 ? " (mês todo)" : ""}</option>`).join("")}</select></label>`,
   [{ rotulo: "Cancelar" }, { rotulo: "Incluir", tipo: "primario", fn: (m) => {
