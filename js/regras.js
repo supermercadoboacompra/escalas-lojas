@@ -65,7 +65,7 @@ function validarPessoa(E, p, o) {
         const entraCedo = Math.min(x.ws, ENTRADA_LIVRE, p.entradaAtual ?? 9999);
         // gerência, açougue e produção às vezes entram antes ou saem depois: o gerente pode mudar à mão (fica só o aviso)
         const livre = SETORES_HORARIO_LIVRE.includes(p.setor), nv = livre ? "aviso" : "erro", ex = livre ? " Gerência, açougue e produção podem passar disso quando precisar." : "";
-        // entrar mais cedo é só aviso (laranja), nunca trava, em todas as lojas (pedido do usuário, 06/12/2026: ex. Larissa SBC 5 às 07:30)
+        // entrar mais cedo é só aviso (laranja), nunca trava, em todas as lojas (pedido do usuário, 06/12/2026: às vezes alguém precisa entrar às 07:00)
         if (c.ini < entraCedo) add("aviso", i, `Entra antes das ${hm(entraCedo)}`, `A loja abre às ${hm(x.abre)}. Confira se a pessoa pode mesmo entrar às ${hm(c.ini)}; fica só o aviso.`);
         if (c.fim > x.we) add(nv, i, `Sai depois das ${hm(x.we)}`, `A loja fecha às ${hm(x.fecha)}. A equipe sai no máximo 15 min depois (${hm(x.we)}).${ex}`);
       }

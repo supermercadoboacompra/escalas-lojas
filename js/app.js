@@ -1983,4 +1983,18 @@ function baixarExcel() {
   XLSX.writeFile(wb, `Escala ${ESC.loja_nome} ${ESC.mes}.xlsx`);
 }
 
-iniciar();
+/* site sempre na versão nova: o navegador guarda a página por até 10 min; se o servidor já tem arquivos mais novos, recarrega uma vez */
+async function versaoNova() {
+  try {
+    const atuais = [...document.scripts].map((s) => s.getAttribute("src") || "").filter((s) => s.startsWith("js/")).sort().join("|");
+    const html = await (await fetch("./?nc=" + Date.now(), { cache: "no-store" })).text();
+    const novos = [...html.matchAll(/<script src="(js\/[^"]+)"/g)].map((m) => m[1]).sort().join("|");
+    if (!novos || novos === atuais) { sessionStorage.removeItem("escala.recarregou"); return false; }
+    if (sessionStorage.getItem("escala.recarregou") === novos) return false;
+    sessionStorage.setItem("escala.recarregou", novos);
+    location.reload();
+    return true;
+  } catch (e) { return false; }
+}
+versaoNova().then((r) => { if (!r) iniciar(); });
+
