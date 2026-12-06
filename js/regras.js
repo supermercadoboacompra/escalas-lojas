@@ -18,10 +18,7 @@ const AUSENCIA = ["X", "A", "V", "N", "L"];
 /* setores que podem entrar antes da abertura ou sair depois do fechamento quando o gerente mexe (vira aviso, não trava) */
 const SETORES_HORARIO_LIVRE = ["Gerência", "Açougue", "Produção"];
 /* entrada a partir das 08:15 está sempre liberada, mesmo se a loja abrir mais tarde (pedido do usuário, 06/12/2026) */
-const ENTRADA_LIVRE = 8 * 60 + 15;
-/* das 08:00 às 08:14 vira só aviso (laranja), não erro */
-const ENTRADA_AVISO = 8 * 60;
-const ehFolga = (c) => c && (c.t === "F" || c.t === "D");
+const ENTRADA_LIVRE = 8 * 60 + 15;const ehFolga = (c) => c && (c.t === "F" || c.t === "D");
 /* lojas em que o domingo da gerência é pago como diária, em revezamento (SBC 1, pedido de 30/11/2026):
    o domingo trabalhado pelo gerente fica fora da 5x2 (não conta horas, dias seguidos nem folgas) */
 const LOJAS_DOMINGO_DIARIA_GERENCIA = ["001"];
@@ -68,9 +65,8 @@ function validarPessoa(E, p, o) {
         const entraCedo = Math.min(x.ws, ENTRADA_LIVRE, p.entradaAtual ?? 9999);
         // gerência, açougue e produção às vezes entram antes ou saem depois: o gerente pode mudar à mão (fica só o aviso)
         const livre = SETORES_HORARIO_LIVRE.includes(p.setor), nv = livre ? "aviso" : "erro", ex = livre ? " Gerência, açougue e produção podem passar disso quando precisar." : "";
-        // entrar das 08:00 às 08:14 é só aviso (laranja), não trava (pedido do usuário, 06/12/2026)
-        const as8 = c.ini >= ENTRADA_AVISO;
-        if (c.ini < entraCedo) add(as8 ? "aviso" : nv, i, `Entra antes das ${hm(entraCedo)}`, `A loja abre às ${hm(x.abre)}. A equipe entra no máximo 15 min antes (${hm(x.ws)}).${as8 ? " Entrar a partir das 08:00 pode, fica só o aviso." : ex}`);
+        // entrar mais cedo é só aviso (laranja), nunca trava, em todas as lojas (pedido do usuário, 06/12/2026: ex. Larissa SBC 5 às 07:30)
+        if (c.ini < entraCedo) add("aviso", i, `Entra antes das ${hm(entraCedo)}`, `A loja abre às ${hm(x.abre)}. Confira se a pessoa pode mesmo entrar às ${hm(c.ini)}; fica só o aviso.`);
         if (c.fim > x.we) add(nv, i, `Sai depois das ${hm(x.we)}`, `A loja fecha às ${hm(x.fecha)}. A equipe sai no máximo 15 min depois (${hm(x.we)}).${ex}`);
       }
       if (trab > 600) add("erro", i, `Trabalha ${horasTxt(trab)} no dia`, "O máximo por lei é 10h no dia (8h + 2h extras). CLT art. 59.");

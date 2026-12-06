@@ -638,7 +638,7 @@ function telaInicio(c) {
   <details class="abre" id="detHist"><summary>Histórico e voltar para a padrão</summary><div><div id="hist"><p class="dica">Carregando...</p></div>${!lancada && MUD.length ? `<div class="linha" style="margin-top:12px"><button class="btn perigo" id="tudoPadrao">Voltar tudo para a escala padrão</button></div>` : ""}</div></details>
   ${fer.length ? `<details class="abre"><summary>Feriados do mês</summary><div>${fer.map((f) => `<p><b>${f.data.slice(8)}/${f.data.slice(5, 7)}</b> · ${esc(f.nome)}: a loja abre. Quem trabalha ganha folga em até 90 dias ou recebe em dobro (acordo coletivo, cl. 20).</p>`).join("")}</div></details>` : ""}
   ${(E.fora || []).length ? `<details class="abre"><summary>Quem não entra na escala (${E.fora.length})</summary><div><p class="dica">Afastados, aprendizes, limpeza, depósito, administrativo e outros que ficam fora da escala 5x2.</p><table class="tab"><tbody>${E.fora.map((f) => `<tr><td>${esc(f.nome)}</td><td class="mini">${esc(f.cargo || "")}</td><td class="mini">${esc(f.motivo || "")}</td></tr>`).join("")}</tbody></table></div></details>` : ""}
-  <details class="abre"><summary>Horário da loja</summary><div>${E.loja.horario.map((h, w) => `<p>${DIAS_SEM[w]}: ${h ? `${esc(h[0])} às ${esc(h[1])}` : "fechada"}${w === 0 && E.loja.domingo === "diaristas" ? " (só diaristas)" : ""}</p>`).join("")}<p class="dica">A equipe pode entrar 15 min antes de abrir e sair 15 min depois de fechar. Gerência, açougue e produção podem passar disso (fica só aviso).</p></div></details>`;
+  <details class="abre"><summary>Horário da loja</summary><div>${E.loja.horario.map((h, w) => `<p>${DIAS_SEM[w]}: ${h ? `${esc(h[0])} às ${esc(h[1])}` : "fechada"}${w === 0 && E.loja.domingo === "diaristas" ? " (só diaristas)" : ""}</p>`).join("")}<p class="dica">A equipe sai no máximo 15 min depois de fechar (gerência, açougue e produção podem passar disso, fica só aviso). Entrar mais cedo nunca trava: a partir das 08:15 não dá aviso; antes disso fica só o aviso laranja.</p></div></details>`;
   ligarFaixaAlertas(c);
   const bl = $("#lancar"); if (bl) bl.onclick = confirmarLancar;
   const br = $("#reabrir"); if (br) br.onclick = confirmarReabrir;
@@ -1933,7 +1933,7 @@ function telaRegras(c) {
     "Trabalhou de 4h a 6h: pausa de <b>15 min</b> (CLT art. 71).",
   ])}
   ${bloco("Horário de entrada e saída", t.emp, [
-    "A equipe entra no máximo <b>15 min antes de abrir</b> e sai no máximo <b>15 min depois de fechar</b>. Gerência, açougue e produção podem passar disso quando o gerente mudar à mão (fica só aviso).",
+    "A equipe sai no máximo <b>15 min depois de fechar</b> (gerência, açougue e produção podem passar disso, fica só aviso). <b>Entrar mais cedo nunca trava</b>: a partir das 08:15 não dá aviso; antes disso fica só o aviso laranja, para conferir.",
     `Horário desta loja: segunda a sexta ${horaTxt(H[1])}; sábado ${horaTxt(H[6])}; domingo ${dom === "fechado" ? "fechada" : horaTxt(H[0])}.`,
   ])}
   ${bloco("Feriados", t.acordo, [
