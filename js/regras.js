@@ -18,11 +18,11 @@ const AUSENCIA = ["X", "A", "V", "N", "L"];
 /* setores que podem entrar antes da abertura ou sair depois do fechamento quando o gerente mexe (vira aviso, não trava) */
 const SETORES_HORARIO_LIVRE = ["Gerência", "Açougue", "Produção"];
 /* entrada a partir das 08:15 está sempre liberada, mesmo se a loja abrir mais tarde (pedido do usuário, 06/12/2026) */
-const ENTRADA_LIVRE = 8 * 60 + 15;const ehFolga = (c) => c && (c.t === "F" || c.t === "D");
-/* lojas em que o domingo da gerência é pago como diária, em revezamento (SBC 1, pedido de 30/11/2026):
+const ENTRADA_LIVRE = 8 * 60 + 15;
+const ehFolga = (c) => c && (c.t === "F" || c.t === "D");
+/* domingo da gerência é pago como diária, em revezamento: SBC 1 desde 30/11/2026, TODAS as lojas desde 06/12/2026 (pedido do usuário):
    o domingo trabalhado pelo gerente fica fora da 5x2 (não conta horas, dias seguidos nem folgas) */
-const LOJAS_DOMINGO_DIARIA_GERENCIA = ["001"];
-const domingoDiaria = (E, p) => !!(E && E.loja && LOJAS_DOMINGO_DIARIA_GERENCIA.includes(E.loja.cod) && p && p.setor === "Gerência" && !p.diarista);
+const domingoDiaria = (E, p) => !!(E && E.loja && p && p.setor === "Gerência" && !p.diarista);
 const ehDiariaDom = (E, p, x, c) => domingoDiaria(E, p) && x && x.w === 0 && c && c.t === "T";
 const ativos = (E) => E.pessoas.filter((p) => !p.fora);
 
@@ -88,7 +88,7 @@ function validarPessoa(E, p, o) {
         else if (p.semDomingo) add("erro", i, "Esta pessoa não trabalha domingo", "Combinado com a pessoa: não trabalha aos domingos.");
       }
       if (x.feriado && p.semFeriado) add("erro", i, "Esta pessoa não trabalha feriado", "Combinado com a pessoa: não trabalha em feriado.");
-      if (entradaMin != null && c.ini < entradaMin) add("erro", i, `Entra antes das ${hm(entradaMin)}`, `Combinado com a pessoa: entra a partir das ${hm(entradaMin)}.`);
+      if (entradaMin != null && c.ini < entradaMin) add("aviso", i, `Entra antes das ${hm(entradaMin)}`, `Combinado com a pessoa: entra a partir das ${hm(entradaMin)}.`);
       if (saidaMax != null && x.ws != null) {
         const tol = Math.max(saidaMax, Math.min(x.ws, p.entradaAtual ?? 9999) + trab + 60);
         if (c.fim > tol) add("erro", i, `Sai depois das ${hm(saidaMax)}`, `Combinado com a pessoa: sai até as ${hm(saidaMax)}.`);
