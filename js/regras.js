@@ -17,6 +17,8 @@ const limiteDia = (p) => (ehDiarista(p) ? 480 : Math.round((p.horas * 60) / 5));
 const AUSENCIA = ["X", "A", "V", "N", "L"];
 /* setores que podem entrar antes da abertura ou sair depois do fechamento quando o gerente mexe (vira aviso, não trava) */
 const SETORES_HORARIO_LIVRE = ["Gerência", "Açougue", "Produção"];
+/* entrada a partir das 08:15 está sempre liberada, mesmo se a loja abrir mais tarde (pedido do usuário, 06/12/2026) */
+const ENTRADA_LIVRE = 8 * 60 + 15;
 const ehFolga = (c) => c && (c.t === "F" || c.t === "D");
 /* lojas em que o domingo da gerência é pago como diária, em revezamento (SBC 1, pedido de 30/11/2026):
    o domingo trabalhado pelo gerente fica fora da 5x2 (não conta horas, dias seguidos nem folgas) */
@@ -61,7 +63,7 @@ function validarPessoa(E, p, o) {
       if (x.fechado) add("erro", i, "Escalado com a loja fechada", `A loja não abre em ${dataTxt(x)}${x.feriado ? " (" + x.feriado + ")" : ""}. Marque folga.`);
       else if (!x.fixo && dia5x2) add("erro", i, "Domingo só com diaristas", "Nesta loja o domingo é feito só por diaristas. A equipe fica de folga.");
       if (!x.fechado && x.ws != null) {
-        const entraCedo = Math.min(x.ws, p.entradaAtual ?? 9999);
+        const entraCedo = Math.min(x.ws, ENTRADA_LIVRE, p.entradaAtual ?? 9999);
         // gerência, açougue e produção às vezes entram antes ou saem depois: o gerente pode mudar à mão (fica só o aviso)
         const livre = SETORES_HORARIO_LIVRE.includes(p.setor), nv = livre ? "aviso" : "erro", ex = livre ? " Gerência, açougue e produção podem passar disso quando precisar." : "";
         if (c.ini < entraCedo) add(nv, i, `Entra antes das ${hm(entraCedo)}`, `A loja abre às ${hm(x.abre)}. A equipe entra no máximo 15 min antes (${hm(x.ws)}).${ex}`);
