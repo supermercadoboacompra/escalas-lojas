@@ -104,7 +104,9 @@ function validarPessoa(E, p, o) {
   if (!dia5x2) return out;
   const minDom = R.domingosFolgaMin || 2, domingos = E.dias.filter((x) => x.w === 0).length;
   // FQ colada na FS é permitida (usuário tirou a trava em 28/11/2026)
-  if (domFolga < Math.min(minDom, domingos)) add("erro", null, `Só ${domFolga} domingo(s) de folga no mês`, `Regra da empresa: pelo menos ${minDom} domingos de folga no mês.`);
+  // mês cortado (dez/2026 começa dia 14): o mínimo acompanha os domingos do período (metade, arredondando para cima)
+  const minDomMes = Math.min(minDom, Math.ceil(domingos / 2));
+  if (domFolga < minDomMes) add("erro", null, `Só ${domFolga} domingo(s) de folga no mês`, `Regra da empresa: pelo menos ${minDomMes} domingo(s) de folga no mês.`);
   (E.semanas || []).forEach((S) => {
     if (!S.cheia) return;
     const diaria = (i) => ehDiariaDom(E, p, E.dias[i], p.dias[i]);

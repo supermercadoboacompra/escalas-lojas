@@ -137,7 +137,7 @@ async function abrirEscala(id, versaoId) {
     SB.from("escalas_versoes").select("id,nome,criado_em,criado_por,atualizado_em,atualizado_por,versao,dados").eq("escala_id", id).order("atualizado_em", { ascending: false }),
   ]);
   if (error) { toast("Não consegui abrir: " + error.message); return; }
-  ESC = data; P = data.padrao; VERSOES = vs.data || []; SUJO = false;
+  ESC = data; P = cortarMes(data.padrao); VERSOES = vs.data || []; SUJO = false;
   ESC._erros = contarErros(P); VERSOES.forEach((v) => { v.erros = contarErros(v.dados); delete v.dados; });
   try { localStorage.setItem("escala.aberta", id); } catch (e) {}
   const i = LISTA.findIndex((l) => l.id === id); if (i >= 0) Object.assign(LISTA[i], { status: data.status, lancada_em: data.lancada_em, lancada_por: data.lancada_por, lancada_nome: data.lancada_nome });
@@ -352,7 +352,26 @@ function horaCombinada(v) {
 }
 /* contrato cheio do mês: 42h, ou 40h a partir de dezembro de 2027 (8h por dia) */
 function horaCheia(X) { const m = String(((X || E || P || {}).mes && `${(X || E || P).mes.ano}-${String((X || E || P).mes.mes).padStart(2, "0")}`) || (ESC && ESC.mes) || ""); return m >= "2027-12" ? 40 : 42; }
+/* mês que começa depois do dia 1 (pedido do usuário, 09/12/2026): dez/2026 vale a partir da segunda 14/12; os dias antes ficam fora de tudo (grade, regras, cobertura) */
+const INICIO_MES = { "2026-12": "2026-12-14" };
+function cortarMes(X, ref) {
+  if (!X || typeof X !== "object") return X;
+  const m = (X.mes && X.mes.ano) ? X.mes : ref && ref.mes; if (!m || !m.ano) return X;
+  const chave = `${m.ano}-${String(m.mes).padStart(2, "0")}`, ini = INICIO_MES[chave]; if (!ini) return X;
+  const total = new Date(m.ano, m.mes, 0).getDate(), k = +ini.slice(8) - 1;
+  const corta = (a) => (Array.isArray(a) && a.length === total ? a.slice(k) : a);
+  if (Array.isArray(X.dias) && X.dias.length === total) {
+    X.dias = X.dias.slice(k);
+    if (Array.isArray(X.semanas)) X.semanas = X.semanas.map((S) => ({ ...S, dias: (S.dias || []).filter((i) => i >= k).map((i) => i - k) })).filter((S) => S.dias.length);
+  }
+  if (X.necMes && typeof X.necMes === "object") Object.keys(X.necMes).forEach((s) => { X.necMes[s] = corta(X.necMes[s]); });
+  if (Array.isArray(X.pessoas)) X.pessoas.forEach((p) => { if (p) p.dias = corta(p.dias); });
+  if (Array.isArray(X.feriados)) X.feriados = X.feriados.filter((f) => !f || !f.data || f.data >= ini);
+  if (Array.isArray(X.diaristas)) X.diaristas = X.diaristas.filter((d) => !d || !(+d.dia < +ini.slice(8)));
+  return X;
+}
 function sanear(A, B) {
+  cortarMes(B); cortarMes(A, B);
   const n = (v, d = null) => (v == null || v === "" || !isFinite(+v) ? d : Math.round(+v));
   const t = (v, max = 120) => String(v ?? "").slice(0, max);
   const out = clone(B);
@@ -551,6 +570,7 @@ async function telaLojas(c) {
     if (error) { $("#tabLojas").innerHTML = `<p class="login-msg">${esc(error.message)}</p>`; return; }
     RESUMO = Object.fromEntries(r1.data.map((r) => {
       const vs = r2.data.filter((v) => v.escala_id === r.id), ult = vs[0];
+      cortarMes(r.padrao);
       const base = r.status === "lancada" ? r.atual : ult ? ult.dados : r.padrao;
       const a = sanear(base, r.padrao), v = validarTudo(a, r.padrao);
       const ic_ = indiceCobertura(a, r.padrao.necMes, r.padrao.horas) || {};
@@ -1960,7 +1980,15 @@ function telaRegras(c) {
 
 /* ================= IMPRIMIR E EXCEL ================= */
 const nomeExp = (p) => p.vaga ? `${p.nome} (VAGA a contratar)` : p.diarista ? `${p.nome} (DIARISTA)` : p.nome;
-const celTxt = (x, c) => (c.t === "T" ? `${hm(c.ini)}-${hm(c.fim)}` : c.t === "X" ? "FERIADO" : c.t === "A" ? "AFASTADO" : c.t === "V" ? "FÉRIAS" : c.t === "N" || c.t === "L" ? "-" : x.fechado ? "" : c.t === "D" ? "DOM" : "FOLGA");
+/* no Excel, a folga de dia útil sai como FS (semanal) ou FQ (quinzenal): usa a FS/FQ cadastrada; sem cadastro, FS = dia útil em que a pessoa mais folga no mês, a outra é FQ */
+function tipoFolgaExp(p, x) {
+  if (!p || p.diarista || x.w < 1 || x.w > 5) return "";
+  if (p.fs || p.fq) { const t = siglaFolga(p, x); return t === "F" ? "" : t; }
+  const cnt = {}; E.dias.forEach((y, j) => { if (p.dias[j].t === "F" && y.w >= 1 && y.w <= 5 && !y.fechado) cnt[y.w] = (cnt[y.w] || 0) + 1; });
+  const fsDia = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || a - b)[0];
+  return fsDia == null ? "" : +fsDia === x.w ? "FS" : "FQ";
+}
+const celTxt = (x, c, p) => (c.t === "T" ? `${hm(c.ini)}-${hm(c.fim)}` : c.t === "X" ? "FERIADO" : c.t === "A" ? "AFASTADO" : c.t === "V" ? "FÉRIAS" : c.t === "N" || c.t === "L" ? "-" : x.fechado ? "" : c.t === "D" ? "DOM" : (tipoFolgaExp(p, x) || "FOLGA"));
 function imprimir() {
   const setores = setoresDe(E);
   const cab = `<tr><th>Nome</th>${E.dias.map((x) => `<th>${LETRA[x.w]}<br>${x.d}</th>`).join("")}</tr>`;
@@ -1972,13 +2000,14 @@ function imprimir() {
 function baixarExcel() {
   if (!window.XLSX) { toast("O Excel ainda está carregando. Tente de novo em alguns segundos."); return; }
   const linhas = [[`${ESC.loja_nome} · escala de ${mesTxt(ESC.mes)}${ESC.status === "lancada" ? " · lançada" : " · rascunho"}`], [], ["Setor", "Subgrupo", "Nome", "Horas/semana", ...E.dias.map((x) => `${DIAS_CURTO[x.w]} ${dataTxt(x)}`)]];
-  setoresDe(E).forEach((s) => porSubgrupo(E.pessoas.filter((p) => !p.fora && p.setor === s)).forEach((p) => linhas.push([s, NOME_SUBGRUPO[subgrupoDe(p)], nomeExp(p), p.horas, ...E.dias.map((x, i) => celTxt(x, p.dias[i]))])));
+  setoresDe(E).forEach((s) => porSubgrupo(E.pessoas.filter((p) => !p.fora && p.setor === s)).forEach((p) => linhas.push([s, NOME_SUBGRUPO[subgrupoDe(p)], nomeExp(p), p.horas, ...E.dias.map((x, i) => celTxt(x, p.dias[i], p))])));
+  linhas.push([], ["FS = folga semanal (mesmo dia toda semana) · FQ = folga quinzenal (na semana em que trabalha o domingo) · DOM = folga no domingo"]);
   const ws = XLSX.utils.aoa_to_sheet(linhas);
   ws["!cols"] = [{ wch: 12 }, { wch: 13 }, { wch: 28 }, { wch: 8 }, ...E.dias.map(() => ({ wch: 12 }))];
   ws["!freeze"] = { xSplit: 4, ySplit: 3 };
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Escala");
   const det = [["Nome", "Data", "Dia", "Situação", "Entrada", "Intervalo", "Volta", "Saída", "Horas"]];
-  E.pessoas.filter((p) => !p.fora).forEach((p) => E.dias.forEach((x, i) => { const c = p.dias[i]; det.push([nomeExp(p), dataTxt(x), DIAS_CURTO[x.w], c.t === "T" ? "trabalha" : c.t === "X" ? "feriado" : c.t === "N" ? "ainda não entrou" : c.t === "L" ? "diarista não vem" : c.t === "A" ? "afastado" : c.t === "V" ? "férias" : "folga", c.t === "T" ? hm(c.ini) : "", c.alm ? hm(c.alm[0]) : "", c.alm ? hm(c.alm[1]) : "", c.t === "T" ? hm(c.fim) : "", c.t === "T" ? horasTxt(trabDe(c)) : ""]); }));
+  E.pessoas.filter((p) => !p.fora).forEach((p) => E.dias.forEach((x, i) => { const c = p.dias[i]; det.push([nomeExp(p), dataTxt(x), DIAS_CURTO[x.w], c.t === "T" ? "trabalha" : c.t === "X" ? "feriado" : c.t === "N" ? "ainda não entrou" : c.t === "L" ? "diarista não vem" : c.t === "A" ? "afastado" : c.t === "V" ? "férias" : c.t === "D" ? "folga (domingo)" : ({ FS: "folga semanal (FS)", FQ: "folga quinzenal (FQ)" }[tipoFolgaExp(p, x)] || "folga"), c.t === "T" ? hm(c.ini) : "", c.alm ? hm(c.alm[0]) : "", c.alm ? hm(c.alm[1]) : "", c.t === "T" ? hm(c.fim) : "", c.t === "T" ? horasTxt(trabDe(c)) : ""]); }));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(det), "Dia a dia");
   XLSX.writeFile(wb, `Escala ${ESC.loja_nome} ${ESC.mes}.xlsx`);
 }
