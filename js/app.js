@@ -700,18 +700,20 @@ function copiarParaMes() {
   } }]);
   return f;
 }
-/* "Usar nos próximos meses": a escala aberta vira a base dos meses escolhidos (pedido do usuário, 09/12/2026).
+/* "Usar em outros meses": a escala aberta vira a base dos meses escolhidos, seguintes (marcados) ou anteriores (pedido do usuário, 09/12/2026).
    Em cada mês grava (ou atualiza) a escala "Base de <mês>", repetindo o ciclo de 14 dias de folgas e horários. */
 function usarComoBase() {
   const meses = mesesDaLoja(), k = meses.findIndex((m) => m.id === ESC.id);
-  const depois = meses.filter((m, j) => j > k);
-  if (!depois.length) { toast("Esta loja ainda não tem os meses seguintes criados."); return; }
+  const depois = meses.filter((m, j) => j > k), antes = meses.filter((m, j) => j < k).reverse();
+  if (!depois.length && !antes.length) { toast("Esta loja ainda não tem outros meses criados."); return; }
+  const opcao = (m, marcado) => { const trav = m.status === "lancada"; return `<label class="mes-opcao${trav ? " travado" : ""}"><input type="checkbox" name="mesBase" value="${esc(m.id)}" ${marcado && !trav ? "checked" : ""} ${trav ? "disabled" : ""}><span>${esc(mesTxt(m.mes))}${trav ? " · já lançada" : ""}</span></label>`; };
+  const grupo = (titulo, lista, marcado) => lista.length ? `<p class="mini" style="margin:10px 0 6px;font-weight:600">${titulo}</p><div class="lista-meses" aria-label="${titulo}">${lista.map((m) => opcao(m, marcado)).join("")}</div>` : "";
   const origem = MESES[+String(ESC.mes).slice(5, 7) - 1];
   const nome = `Base de ${origem}`;
-  const f = modal(`<h2>Usar nos próximos meses</h2>
-    <p class="dica">A escala aberta (<b>${esc(nomeAberta())}</b>) vira a base dos meses marcados, com o nome <b>${esc(nome)}</b>. As folgas (FS, FQ e domingos) e os horários seguem o ciclo de 2 semanas a partir de onde esta escala termina.</p>
+  const f = modal(`<h2>Usar em outros meses</h2>
+    <p class="dica">A escala aberta (<b>${esc(nomeAberta())}</b>) vira a base dos meses marcados, com o nome <b>${esc(nome)}</b>. As folgas (FS, FQ e domingos) e os horários seguem a regra de cada pessoa, com o revezamento de domingos contado pela data (vale para frente e para trás).</p>
     <div class="linha" style="gap:8px;margin:4px 0 8px"><button type="button" class="btn" id="bTodos">Marcar todos</button><button type="button" class="btn" id="bNenhum">Desmarcar</button></div>
-    <div class="lista-meses" aria-label="Meses">${depois.map((m, n) => { const trav = m.status === "lancada"; return `<label class="mes-opcao${trav ? " travado" : ""}"><input type="checkbox" name="mesBase" value="${esc(m.id)}" ${!trav ? "checked" : ""} ${trav ? "disabled" : ""}><span>${esc(mesTxt(m.mes))}${trav ? " · já lançada" : ""}</span></label>`; }).join("")}</div>
+    ${grupo("Próximos meses", depois, true)}${grupo("Meses anteriores", antes, false)}
     <p class="mini" style="margin:8px 0 0">A padrão e as outras escalas de cada mês continuam como estão. Se já existir "${esc(nome)}" no mês, ela é atualizada. Férias e afastamentos não se repetem. Feriado com a loja fechada fica como no mês de lá.</p>`,
   [{ rotulo: "Cancelar" }, { rotulo: "Usar como base", tipo: "primario", fn: async (m) => {
     const ids = [...m.querySelectorAll("input[name=mesBase]:checked")].map((x) => x.value);
@@ -734,7 +736,7 @@ function usarComoBase() {
     }
     RESUMO = null;
     if (falhou.length) toast(`Base gravada em ${ok.length} ${ok.length === 1 ? "mês" : "meses"}. Não deu em: ${falhou.join(", ")}.`);
-    else { toast(`"${nome}" gravada em ${ok.length} ${ok.length === 1 ? "mês" : "meses"}.`, { rotulo: "Abrir o próximo", fn: async () => { if (await podeSairDoPadrao()) { const v = await SB.from("escalas_versoes").select("id").eq("escala_id", ok[0].id).eq("nome", nome).single(); abrirEscala(ok[0].id, v.data ? v.data.id : undefined); } } }); if (window.festa) festa(); }
+    else { toast(`"${nome}" gravada em ${ok.length} ${ok.length === 1 ? "mês" : "meses"}.`, { rotulo: ok.length === 1 ? "Abrir" : "Abrir o 1º", fn: async () => { if (await podeSairDoPadrao()) { const v = await SB.from("escalas_versoes").select("id").eq("escala_id", ok[0].id).eq("nome", nome).single(); abrirEscala(ok[0].id, v.data ? v.data.id : undefined); } } }); if (window.festa) festa(); }
   } }]);
   const marca = (v) => f.querySelectorAll("input[name=mesBase]:not(:disabled)").forEach((x) => { x.checked = v; });
   f.querySelector("#bTodos").onclick = () => marca(true); f.querySelector("#bNenhum").onclick = () => marca(false);
@@ -1055,7 +1057,7 @@ function telaEscala(c) {
     ${lancada ? "" : `<button class="btn" id="desfazer" ${DESFAZER.length ? "" : "disabled"} title="Desfazer (Ctrl+Z)">${ic("desfazer")} Desfazer</button><button class="btn" id="incluir">${ic("mais")} Incluir pessoa</button>`}
     <button class="btn" id="imprimir">${ic("imprimir")} Imprimir</button>
     <button class="btn" id="excel">${ic("baixar")} Excel</button>
-    <button class="btn" id="usarBase" title="Salva esta escala como base nos meses seguintes, repetindo o ciclo de folgas e horários">${ic("repetir")} Usar nos próximos meses</button>
+    <button class="btn" id="usarBase" title="Salva esta escala como base em outros meses (seguintes ou anteriores), repetindo a regra de folgas e horários">${ic("repetir")} Usar em outros meses</button>
   </div>
   <div class="legenda"><span><i style="background:var(--manha)"></i>manhã (entrada e saída)</span><span><i style="background:var(--tarde)"></i>tarde</span><span><i style="background:var(--folga)"></i>F = folga</span><span><i style="background:var(--dom)"></i>DOM = folga no domingo</span>${E.pessoas.some((p) => domingoDiaria(E, p)) ? `<span><i class="tag-diaria" style="position:static">DIÁRIA</i> = domingo da gerência pago como diária (fora da 5x2)</span>` : ""}<span><i style="background:var(--afa)"></i>AFAST = afastado</span><span><i style="background:var(--vac)"></i>FÉRIAS</span><span><i style="background:var(--fechado)"></i>loja fechada</span>${vagas().length ? `<span><i style="border:1.5px dashed var(--laranja);background:transparent"></i>VAGA = ainda vai contratar</span>` : ""}${diaristasQ().length ? `<span>${SELO_DIARISTA}– = o diarista não vem</span>` : ""}<span><i style="background:var(--laranja);width:8px;height:8px;border-radius:50%"></i>mudou do padrão</span><span><i style="box-shadow:inset 0 0 0 2px var(--erro)"></i>arrumar</span><span><i style="box-shadow:inset 0 0 0 2px var(--amarelo)"></i>aviso</span></div>
   <div class="grade-escala ${lancada ? "travada" : ""}"><table>
