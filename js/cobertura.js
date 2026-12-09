@@ -9,7 +9,7 @@ function cobSetor(Ex, s) {
   const r = { pede: 0, atende: 0, falta: 0, sobra: 0, zero: 0, porW: {}, faltaWH: {} };
   if (!nec) return r;
   Ex.dias.forEach((x, i) => {
-    if (x.fechado || x.abre == null) return;
+    if (x.fechado || x.abre == null || semRegra(x)) return;
     const n = nec[i]; if (!n) return;
     const pr = presenca(Ex, i, s); if (!pr) return;
     const w = (r.porW[x.w] = r.porW[x.w] || { pede: 0, atende: 0 });

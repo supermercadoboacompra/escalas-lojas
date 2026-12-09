@@ -22,6 +22,7 @@ const IC = {
   desfazer: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   imprimir: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
   baixar: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 21h16"/>',
+  repetir: '<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>',
   mais: '<path d="M12 5v14M5 12h14"/>',
   sair: '<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4M6 12h11"/>',
   sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -137,7 +138,7 @@ async function abrirEscala(id, versaoId) {
     SB.from("escalas_versoes").select("id,nome,criado_em,criado_por,atualizado_em,atualizado_por,versao,dados").eq("escala_id", id).order("atualizado_em", { ascending: false }),
   ]);
   if (error) { toast("Não consegui abrir: " + error.message); return; }
-  ESC = data; P = cortarMes(data.padrao); VERSOES = vs.data || []; SUJO = false;
+  ESC = data; P = data.padrao; VERSOES = vs.data || []; SUJO = false;
   ESC._erros = contarErros(P); VERSOES.forEach((v) => { v.erros = contarErros(v.dados); delete v.dados; });
   try { localStorage.setItem("escala.aberta", id); } catch (e) {}
   const i = LISTA.findIndex((l) => l.id === id); if (i >= 0) Object.assign(LISTA[i], { status: data.status, lancada_em: data.lancada_em, lancada_por: data.lancada_por, lancada_nome: data.lancada_nome });
@@ -352,26 +353,20 @@ function horaCombinada(v) {
 }
 /* contrato cheio do mês: 42h, ou 40h a partir de dezembro de 2027 (8h por dia) */
 function horaCheia(X) { const m = String(((X || E || P || {}).mes && `${(X || E || P).mes.ano}-${String((X || E || P).mes.mes).padStart(2, "0")}`) || (ESC && ESC.mes) || ""); return m >= "2027-12" ? 40 : 42; }
-/* mês que começa depois do dia 1 (pedido do usuário, 09/12/2026): dez/2026 vale a partir da segunda 14/12; os dias antes ficam fora de tudo (grade, regras, cobertura) */
-const INICIO_MES = { "2026-12": "2026-12-14" };
-function cortarMes(X, ref) {
-  if (!X || typeof X !== "object") return X;
-  const m = (X.mes && X.mes.ano) ? X.mes : ref && ref.mes; if (!m || !m.ano) return X;
-  const chave = `${m.ano}-${String(m.mes).padStart(2, "0")}`, ini = INICIO_MES[chave]; if (!ini) return X;
-  const total = new Date(m.ano, m.mes, 0).getDate(), k = +ini.slice(8) - 1;
-  const corta = (a) => (Array.isArray(a) && a.length === total ? a.slice(k) : a);
-  if (Array.isArray(X.dias) && X.dias.length === total) {
-    X.dias = X.dias.slice(k);
-    if (Array.isArray(X.semanas)) X.semanas = X.semanas.map((S) => ({ ...S, dias: (S.dias || []).filter((i) => i >= k).map((i) => i - k) })).filter((S) => S.dias.length);
-  }
-  if (X.necMes && typeof X.necMes === "object") Object.keys(X.necMes).forEach((s) => { X.necMes[s] = corta(X.necMes[s]); });
-  if (Array.isArray(X.pessoas)) X.pessoas.forEach((p) => { if (p) p.dias = corta(p.dias); });
-  if (Array.isArray(X.feriados)) X.feriados = X.feriados.filter((f) => !f || !f.data || f.data >= ini);
-  if (Array.isArray(X.diaristas)) X.diaristas = X.diaristas.filter((d) => !d || !(+d.dia < +ini.slice(8)));
-  return X;
+/* dez/2026: por algumas horas (09/12/2026) o site cortou os dias 1 a 13 e pode ter salvo escala só com 14 a 31.
+   Ao abrir, devolve os dias que faltam no começo, tirados da padrão (mesma pessoa), para a escala voltar a ter o mês inteiro. */
+function completarMes(A, B) {
+  if (!A || !Array.isArray(A.pessoas) || !B || !Array.isArray(B.dias)) return;
+  const n = B.dias.length;
+  A.pessoas.forEach((p) => {
+    if (!p || !Array.isArray(p.dias) || !p.dias.length || p.dias.length >= n) return;
+    const k = n - p.dias.length, q = (B.pessoas || []).find((x) => x.id === p.id);
+    const ini = B.dias.slice(0, k).map((x, j) => (q && q.dias && q.dias[j] ? clone(q.dias[j]) : { t: x.fechado ? "X" : x.w === 0 ? "D" : p.diarista ? "L" : "F" }));
+    p.dias = ini.concat(p.dias);
+  });
 }
 function sanear(A, B) {
-  cortarMes(B); cortarMes(A, B);
+  completarMes(A, B);
   const n = (v, d = null) => (v == null || v === "" || !isFinite(+v) ? d : Math.round(+v));
   const t = (v, max = 120) => String(v ?? "").slice(0, max);
   const out = clone(B);
@@ -570,7 +565,6 @@ async function telaLojas(c) {
     if (error) { $("#tabLojas").innerHTML = `<p class="login-msg">${esc(error.message)}</p>`; return; }
     RESUMO = Object.fromEntries(r1.data.map((r) => {
       const vs = r2.data.filter((v) => v.escala_id === r.id), ult = vs[0];
-      cortarMes(r.padrao);
       const base = r.status === "lancada" ? r.atual : ult ? ult.dados : r.padrao;
       const a = sanear(base, r.padrao), v = validarTudo(a, r.padrao);
       const ic_ = indiceCobertura(a, r.padrao.necMes, r.padrao.horas) || {};
@@ -706,12 +700,103 @@ function copiarParaMes() {
   } }]);
   return f;
 }
+/* "Usar nos próximos meses": a escala aberta vira a base dos meses escolhidos (pedido do usuário, 09/12/2026).
+   Em cada mês grava (ou atualiza) a escala "Base de <mês>", repetindo o ciclo de 14 dias de folgas e horários. */
+function usarComoBase() {
+  const meses = mesesDaLoja(), k = meses.findIndex((m) => m.id === ESC.id);
+  const depois = meses.filter((m, j) => j > k);
+  if (!depois.length) { toast("Esta loja ainda não tem os meses seguintes criados."); return; }
+  const origem = MESES[+String(ESC.mes).slice(5, 7) - 1];
+  const nome = `Base de ${origem}`;
+  const f = modal(`<h2>Usar nos próximos meses</h2>
+    <p class="dica">A escala aberta (<b>${esc(nomeAberta())}</b>) vira a base dos meses marcados, com o nome <b>${esc(nome)}</b>. As folgas (FS, FQ e domingos) e os horários seguem o ciclo de 2 semanas a partir de onde esta escala termina.</p>
+    <div class="linha" style="gap:8px;margin:4px 0 8px"><button type="button" class="btn" id="bTodos">Marcar todos</button><button type="button" class="btn" id="bNenhum">Desmarcar</button></div>
+    <div class="lista-meses" aria-label="Meses">${depois.map((m, n) => { const trav = m.status === "lancada"; return `<label class="mes-opcao${trav ? " travado" : ""}"><input type="checkbox" name="mesBase" value="${esc(m.id)}" ${!trav ? "checked" : ""} ${trav ? "disabled" : ""}><span>${esc(mesTxt(m.mes))}${trav ? " · já lançada" : ""}</span></label>`; }).join("")}</div>
+    <p class="mini" style="margin:8px 0 0">A padrão e as outras escalas de cada mês continuam como estão. Se já existir "${esc(nome)}" no mês, ela é atualizada. Férias e afastamentos não se repetem. Feriado com a loja fechada fica como no mês de lá.</p>`,
+  [{ rotulo: "Cancelar" }, { rotulo: "Usar como base", tipo: "primario", fn: async (m) => {
+    const ids = [...m.querySelectorAll("input[name=mesBase]:checked")].map((x) => x.value);
+    if (!ids.length) { toast("Marque pelo menos um mês."); return false; }
+    const bt = m.querySelector(".primario"); if (bt) { bt.disabled = true; bt.textContent = "Gravando..."; }
+    const ok = [], falhou = [];
+    for (const id of ids) {
+      const dest = meses.find((x) => x.id === id);
+      try {
+        const { data: row, error } = await SB.from("escalas").select("id,padrao,status").eq("id", id).single();
+        if (error || !row) throw new Error(error ? error.message : "não abriu");
+        if (row.status === "lancada") throw new Error("já lançada");
+        const dados = montarCopia(sanear(row.padrao, row.padrao), E, true);
+        const { data: ja } = await SB.from("escalas_versoes").select("id,nome").eq("escala_id", id);
+        const existe = (ja || []).find((v) => v.nome.toLowerCase() === nome.toLowerCase());
+        const r = existe ? await SB.from("escalas_versoes").update({ dados }).eq("id", existe.id).select("id") : await SB.from("escalas_versoes").insert({ escala_id: id, nome, dados }).select("id");
+        if (r.error) throw new Error(r.error.message);
+        ok.push(dest);
+      } catch (e) { falhou.push(`${mesTxt(dest.mes)} (${e.message})`); }
+    }
+    RESUMO = null;
+    if (falhou.length) toast(`Base gravada em ${ok.length} ${ok.length === 1 ? "mês" : "meses"}. Não deu em: ${falhou.join(", ")}.`);
+    else { toast(`"${nome}" gravada em ${ok.length} ${ok.length === 1 ? "mês" : "meses"}.`, { rotulo: "Abrir o próximo", fn: async () => { if (await podeSairDoPadrao()) { const v = await SB.from("escalas_versoes").select("id").eq("escala_id", ok[0].id).eq("nome", nome).single(); abrirEscala(ok[0].id, v.data ? v.data.id : undefined); } } }); if (window.festa) festa(); }
+  } }]);
+  const marca = (v) => f.querySelectorAll("input[name=mesBase]:not(:disabled)").forEach((x) => { x.checked = v; });
+  f.querySelector("#bTodos").onclick = () => marca(true); f.querySelector("#bNenhum").onclick = () => marca(false);
+  return f;
+}
+/* regra da pessoa tirada da escala aberta S (só dias em que as regras valem), aplicada ao mês D:
+   FS toda semana; FQ na semana em que trabalha domingo; domingos no mesmo revezamento (contado pela data, segue de um mês para o outro);
+   horário mais usado em cada dia da semana; feriado com a loja fechada = X; férias e afastamentos não se repetem. Roda com E = D. */
+function diasPelaRegra(p, S, D, nova, q) {
+  const dia = (iso) => Math.round(Date.parse(iso + "T12:00:00Z") / 864e5);
+  const fonte = S.dias.map((x, i) => i).filter((i) => !semRegra(S.dias[i]) && !S.dias[i].fechado && !AUSENCIA.includes(p.dias[i].t));
+  const chaveH = (c) => `${c.ini}-${c.fim}-${c.alm ? c.alm.join("-") : ""}`;
+  const maisUsado = (lista) => { const n = {}; let melhor = null; lista.forEach((c) => { const k = chaveH(c); n[k] = (n[k] || 0) + 1; if (!melhor || n[k] > n[chaveH(melhor)]) melhor = c; }); return melhor; };
+  const trabs = fonte.filter((i) => p.dias[i].t === "T");
+  const horaW = (w) => maisUsado(trabs.filter((i) => S.dias[i].w === w).map((i) => p.dias[i])) || maisUsado(trabs.filter((i) => S.dias[i].w >= 1 && S.dias[i].w <= 6).map((i) => p.dias[i])) || maisUsado(trabs.map((i) => p.dias[i]));
+  const naoVem = (j, x) => { if (x.fechado) return q && q.dias[j] && q.dias[j].t === "X" ? { t: "X" } : { t: "X" }; if (nova.inicio && x.iso < nova.inicio) return { t: "N" }; return null; };
+  // diarista: vem nos dias da semana em que mais veio
+  if (p.diarista) return D.dias.map((x, j) => { const f = naoVem(j, x); if (f) return f.t === "X" ? f : { t: "L" }; const no = fonte.filter((i) => S.dias[i].w === x.w), vem = no.filter((i) => p.dias[i].t === "T").length; const h = horaW(x.w); return h && vem * 2 > no.length ? ajustarParaDia(h, j, nova) : { t: "L" }; });
+  // domingos: trabalhou (fora a diária de gerente) em quais? revezamento pela distância em semanas
+  const doms = fonte.filter((i) => S.dias[i].w === 0).map((i) => ({ d: dia(S.dias[i].iso), trab: p.dias[i].t === "T", diaria: ehDiariaDom(S, p, S.dias[i], p.dias[i]) }));
+  const tDom = doms.filter((x) => x.trab);
+  const trabalhaDom = (iso) => {
+    if (!doms.length || !tDom.length) return false;
+    if (tDom.length === doms.length) return true;
+    const ref = tDom[0].d, sem = Math.round((dia(iso) - ref) / 7);
+    const passo = doms.length >= 3 && tDom.length === 1 ? 3 : 2; // 1 domingo trabalhado em 3 = a cada 3 semanas
+    return ((sem % passo) + passo) % passo === 0;
+  };
+  const domDiaria = doms.length && tDom.length && tDom.every((x) => x.diaria);
+  // folgas de segunda a sexta: FS/FQ cadastradas ou as mais usadas
+  const cnt = {}; fonte.forEach((i) => { const w = S.dias[i].w; if (p.dias[i].t === "F" && w >= 1 && w <= 5) cnt[w] = (cnt[w] || 0) + 1; });
+  const ordemW = Object.keys(cnt).map(Number).sort((a, b) => cnt[b] - cnt[a] || a - b);
+  const fs = p.fs || ordemW[0] || 3;
+  // FQ: a outra folga de seg a sex nas semanas em que trabalhou o domingo
+  const cntQ = {}; fonte.forEach((i) => { const x = S.dias[i], w = x.w; if (p.dias[i].t !== "F" || w < 1 || w > 5 || w === fs) return; const k = S.dias.findIndex((y) => y.w === 0 && dia(y.iso) - dia(x.iso) === 7 - w); if (k >= 0 && p.dias[k].t === "T" && !ehDiariaDom(S, p, S.dias[k], p.dias[k])) cntQ[w] = (cntQ[w] || 0) + 1; });
+  const fqs = [p.fq, ...Object.keys(cntQ).map(Number).sort((a, b) => cntQ[b] - cntQ[a] || b - a), ...ordemW, 5, 1, 4, 2, 3].filter((w, k, a) => w && w !== fs && a.indexOf(w) === k);
+  // monta com cada FQ possível e fica com a primeira que não passa de 5 dias seguidos (contando o fim do mês anterior que não temos: começa do zero)
+  const seguidos = (dias) => { let m = 0, n = 0; dias.forEach((c, j) => { const diaria = ehDiariaDom(D, p, D.dias[j], c); if (c.t === "T" && !diaria) { n++; m = Math.max(m, n); } else n = 0; }); return m; };
+  let melhor = null;
+  for (const fq of fqs) { const d = montarPelaRegra(fq); const m = seguidos(d); if (!melhor || m < melhor.m) melhor = { d, m }; if (m <= 5) break; }
+  return melhor ? melhor.d : montarPelaRegra(null);
+  function montarPelaRegra(fq) { return D.dias.map((x, j) => {
+    const f = naoVem(j, x); if (f) return f;
+    // domingo da semana (seg a dom) deste dia
+    const domIso = new Date((dia(x.iso) + (x.w === 0 ? 0 : 7 - x.w)) * 864e5 + 432e5).toISOString().slice(0, 10);
+    const domTrab = trabalhaDom(domIso), domConta = domTrab && !domDiaria;
+    if (x.w === 0) { const h = horaW(0); return domTrab && h && !(x.feriado && p.semFeriado) ? ajustarParaDia(h, j, nova) : { t: "D" }; }
+    if (x.w === fs || (domConta && x.w === fq)) return { t: "F" };
+    if (p.domingoGer || (x.feriado && p.semFeriado)) return { t: "F" };
+    const h = horaW(x.w); return h ? ajustarParaDia(h, j, nova) : { t: "F" };
+  }); }
+}
 /* monta a escala do mês de destino (D = padrão de lá) com o que está na escala aberta (S) */
-function montarCopia(D, S) {
+function montarCopia(D, S, ciclo) {
   // posição de cada dia no mês: "1ª segunda", "2ª segunda"...
   const ordemDia = (dias) => { const vistos = {}; return dias.map((x) => (vistos[x.w] = (vistos[x.w] || 0) + 1)); };
   const oS = ordemDia(S.dias), oD = ordemDia(D.dias);
-  const deOnde = D.dias.map((x, j) => { let i = S.dias.findIndex((y, k) => y.w === x.w && oS[k] === oD[j]); if (i < 0) for (let k = S.dias.length - 1; k >= 0; k--) if (S.dias[k].w === x.w) { i = k; break; } return i; });
+  // ciclo (Usar nos próximos meses): o mesmo dia de 14 em 14 dias, para FS/FQ e domingos seguirem a sequência de onde a escala parou
+  const posS = Object.fromEntries(S.dias.map((y, k) => [y.iso, k]));
+  const noCiclo = (iso, pula) => { const t0 = Date.parse(iso + "T12:00:00Z"); for (let n = 1; n <= 60; n++) for (const sinal of [-1, 1]) { const k = posS[new Date(t0 + sinal * n * 14 * 864e5).toISOString().slice(0, 10)]; if (k != null && !semRegra(S.dias[k]) && !(pula && pula(k))) return k; } return -1; };
+  const porOrdem = (x, j) => { let i = S.dias.findIndex((y, k) => y.w === x.w && oS[k] === oD[j]); if (i < 0) for (let k = S.dias.length - 1; k >= 0; k--) if (S.dias[k].w === x.w) { i = k; break; } return i; };
+  const deOnde = D.dias.map((x, j) => { if (ciclo) { const k = noCiclo(x.iso); if (k >= 0) return k; } return porOrdem(x, j); });
   const mesmo = (a, b) => a.id === b.id || (a.chave != null && a.chave === b.chave);
   const E0 = E; E = D;   // ajustarParaDia usa os dias do mês aberto: aponta para o mês de destino enquanto copia
   try {
@@ -720,8 +805,11 @@ function montarCopia(D, S) {
       const q = D.pessoas.find((x) => mesmo(x, p));
       const nova = clone(q || p);
       ["nome", "nomeCompleto", "setor", "horas", "turno", "saidaMax", "entradaMin", "semDomingo", "semFeriado", "subGerente", "vaga", "diarista", "domingoGer", "inicio", "fora"].forEach((k) => { if (p[k] !== undefined) nova[k] = clone(p[k]); else delete nova[k]; });
+      if (ciclo) { nova.dias = diasPelaRegra(p, S, D, nova, q); pessoas.push(nova); return; }
       nova.dias = D.dias.map((x, j) => {
-        const i = deOnde[j], c = i >= 0 ? p.dias[i] : null;
+        let i = deOnde[j];
+        if (ciclo && i >= 0 && ["A", "V", "N", "X"].includes(p.dias[i].t)) { const k = noCiclo(x.iso, (k) => ["A", "V", "N", "X"].includes(p.dias[k].t)); if (k >= 0) i = k; }
+        const c = i >= 0 ? p.dias[i] : null;
         if (x.fechado) return q ? clone(q.dias[j]) : { t: "X" };
         if (!c) return q ? clone(q.dias[j]) : { t: p.diarista ? "L" : "F" };
         if (c.t === "X") return q ? clone(q.dias[j]) : { t: "F" };
@@ -950,7 +1038,7 @@ function telaEscala(c) {
       linhas += `<tr data-linha="${esc(p.id)}" class="${p.fora ? "pessoa-fora" : ""}${p.vaga ? " linha-vaga" : ""}${p.diarista ? " linha-diarista" : ""}"><td class="nome${podeMover ? " com-alca" : ""}" data-p="${esc(p.id)}">${podeMover ? `<span class="alca" data-mover="${esc(p.id)}" role="button" tabindex="0" title="Arraste para mudar de lugar" aria-label="Mudar ${esc(p.nome)} de lugar: arraste, ou use as setas para cima e para baixo">${ic("arrastar")}</span>` : ""}<b>${seloDe(p)}${esc(p.nome)}${errosDia[p.id] ? '<span class="marca-erro"></span>' : ""}</b><small>${p.diarista ? `${diasDoDiarista(p)} ${diasDoDiarista(p) === 1 ? "dia" : "dias"} no mês · até 8h por dia` : p.horas + "h"}${p.turno ? " · turno " + (p.turno === "M" ? "manhã" : "tarde") : ""}${p.vaga ? (p.inicio ? " · começa " + isoBr(p.inicio) : " · a contratar") : p.diarista ? "" : p.novo ? " · incluída" : ""}${p.fora ? " · fora da escala" : ""}</small></td>`;
       E.dias.forEach((x, i) => {
         const cc = p.dias[i], k = p.id + ":" + i;
-        linhas += `<td class="${iniSemana(i) ? "semana-ini" : ""}"><div class="cel ${classeCel(x, cc)}${mudou[k] ? " mudou" : ""}${errosDia[k] ? " tem-erro" : avisosDia[k] ? " tem-aviso" : ""}" data-p="${esc(p.id)}" data-i="${i}" title="${esc(p.nome)} · ${DIAS_SEM[x.w]} ${dataTxt(x)}">${textoCel(x, cc, p)}</div></td>`;
+        linhas += `<td class="${iniSemana(i) ? "semana-ini" : ""}${semRegra(x) ? " sem-regra" : ""}"><div class="cel ${classeCel(x, cc)}${mudou[k] ? " mudou" : ""}${errosDia[k] ? " tem-erro" : avisosDia[k] ? " tem-aviso" : ""}" data-p="${esc(p.id)}" data-i="${i}" title="${esc(p.nome)} · ${DIAS_SEM[x.w]} ${dataTxt(x)}">${textoCel(x, cc, p)}</div></td>`;
       });
       linhas += "</tr>";
     });
@@ -967,10 +1055,11 @@ function telaEscala(c) {
     ${lancada ? "" : `<button class="btn" id="desfazer" ${DESFAZER.length ? "" : "disabled"} title="Desfazer (Ctrl+Z)">${ic("desfazer")} Desfazer</button><button class="btn" id="incluir">${ic("mais")} Incluir pessoa</button>`}
     <button class="btn" id="imprimir">${ic("imprimir")} Imprimir</button>
     <button class="btn" id="excel">${ic("baixar")} Excel</button>
+    <button class="btn" id="usarBase" title="Salva esta escala como base nos meses seguintes, repetindo o ciclo de folgas e horários">${ic("repetir")} Usar nos próximos meses</button>
   </div>
   <div class="legenda"><span><i style="background:var(--manha)"></i>manhã (entrada e saída)</span><span><i style="background:var(--tarde)"></i>tarde</span><span><i style="background:var(--folga)"></i>F = folga</span><span><i style="background:var(--dom)"></i>DOM = folga no domingo</span>${E.pessoas.some((p) => domingoDiaria(E, p)) ? `<span><i class="tag-diaria" style="position:static">DIÁRIA</i> = domingo da gerência pago como diária (fora da 5x2)</span>` : ""}<span><i style="background:var(--afa)"></i>AFAST = afastado</span><span><i style="background:var(--vac)"></i>FÉRIAS</span><span><i style="background:var(--fechado)"></i>loja fechada</span>${vagas().length ? `<span><i style="border:1.5px dashed var(--laranja);background:transparent"></i>VAGA = ainda vai contratar</span>` : ""}${diaristasQ().length ? `<span>${SELO_DIARISTA}– = o diarista não vem</span>` : ""}<span><i style="background:var(--laranja);width:8px;height:8px;border-radius:50%"></i>mudou do padrão</span><span><i style="box-shadow:inset 0 0 0 2px var(--erro)"></i>arrumar</span><span><i style="box-shadow:inset 0 0 0 2px var(--amarelo)"></i>aviso</span></div>
   <div class="grade-escala ${lancada ? "travada" : ""}"><table>
-    <thead><tr><th class="nome">Pessoa</th>${E.dias.map((x, i) => `<th class="${x.w === 0 ? "dom" : ""} ${iniSemana(i) ? "semana-ini" : ""}">${LETRA[x.w]}<span class="n">${String(x.d).padStart(2, "0")}</span></th>`).join("")}</tr>
+    <thead><tr><th class="nome">Pessoa</th>${E.dias.map((x, i) => `<th ${semRegra(x) ? 'title="Regras não valem neste dia"' : ""} class="${semRegra(x) ? "sem-regra " : ""}${x.w === 0 ? "dom" : ""} ${iniSemana(i) ? "semana-ini" : ""}">${LETRA[x.w]}<span class="n">${String(x.d).padStart(2, "0")}</span></th>`).join("")}</tr>
     <tr class="conta"><th class="nome" style="top:38px">trabalhando no dia</th>${E.dias.map((x, i) => `<th class="${iniSemana(i) ? "semana-ini" : ""}">${x.fechado ? "" : conta[i]}</th>`).join("")}</tr></thead>
     <tbody>${linhas || `<tr><td class="nome" colspan="${E.dias.length + 1}" style="padding:20px">Ninguém com esse filtro.</td></tr>`}</tbody></table></div>`;
   $("#busca").oninput = (e) => { FILTRO.busca = e.target.value; const pos = e.target.selectionStart; telaEscala(c); const b = $("#busca"); b.focus(); b.setSelectionRange(pos, pos); };
@@ -981,7 +1070,7 @@ function telaEscala(c) {
   ligarFaixaAlertas(c);
   const bl = $("#lancar"); if (bl) bl.onclick = confirmarLancar;
   const br = $("#reabrir"); if (br) br.onclick = confirmarReabrir;
-  $("#imprimir").onclick = imprimir; $("#excel").onclick = baixarExcel;
+  $("#imprimir").onclick = imprimir; $("#excel").onclick = baixarExcel; $("#usarBase").onclick = usarComoBase;
   ligarArrastar(c); marcarMovida(c); cabecalhoFixo(c);
   $(".grade-escala").onclick = (e) => {
     if (e.target.closest(".alca")) return;

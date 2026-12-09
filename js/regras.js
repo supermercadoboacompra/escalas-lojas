@@ -19,6 +19,9 @@ const AUSENCIA = ["X", "A", "V", "N", "L"];
 const SETORES_HORARIO_LIVRE = ["Gerência", "Açougue", "Produção"];
 /* entrada a partir das 08:15 está sempre liberada, mesmo se a loja abrir mais tarde (pedido do usuário, 06/12/2026) */
 const ENTRADA_LIVRE = 8 * 60 + 15;
+/* dias em que as regras não valem (pedido do usuário, 09/12/2026): dez/2026 só confere a partir da segunda 14/12; os dias antes continuam na escala */
+const INICIO_REGRAS = { "2026-12": "2026-12-14" };
+const semRegra = (x) => { const ini = x && x.iso && INICIO_REGRAS[x.iso.slice(0, 7)]; return !!(ini && x.iso < ini); };
 const ehFolga = (c) => c && (c.t === "F" || c.t === "D");
 /* domingo da gerência é pago como diária, em revezamento: SBC 1 desde 30/11/2026, TODAS as lojas desde 06/12/2026 (pedido do usuário):
    o domingo trabalhado pelo gerente fica fora da 5x2 (não conta horas, dias seguidos nem folgas) */
@@ -45,6 +48,7 @@ function validarPessoa(E, p, o) {
   let seguidos = 0, fimAnt = null, domFolga = 0, domAntTrab = false;
   E.dias.forEach((x, i) => {
     const c = p.dias[i];
+    if (semRegra(x)) { seguidos = 0; fimAnt = null; domAntTrab = false; return; }
     if (ehDiariaDom(E, p, x, c)) {
       // diária de domingo da gerência: só as regras do dia (lei); para a 5x2 conta como domingo de folga
       const trab = trabDe(c), alm = c.alm ? c.alm[1] - c.alm[0] : 0;
@@ -102,13 +106,13 @@ function validarPessoa(E, p, o) {
     }
   });
   if (!dia5x2) return out;
-  const minDom = R.domingosFolgaMin || 2, domingos = E.dias.filter((x) => x.w === 0).length;
+  const minDom = R.domingosFolgaMin || 2, domingos = E.dias.filter((x) => x.w === 0 && !semRegra(x)).length;
   // FQ colada na FS é permitida (usuário tirou a trava em 28/11/2026)
-  // mês cortado (dez/2026 começa dia 14): o mínimo acompanha os domingos do período (metade, arredondando para cima)
+  // mês em que as regras começam depois do dia 1 (dez/2026 a partir do dia 14): o mínimo acompanha os domingos do período (metade, arredondando para cima)
   const minDomMes = Math.min(minDom, Math.ceil(domingos / 2));
   if (domFolga < minDomMes) add("erro", null, `Só ${domFolga} domingo(s) de folga no mês`, `Regra da empresa: pelo menos ${minDomMes} domingo(s) de folga no mês.`);
   (E.semanas || []).forEach((S) => {
-    if (!S.cheia) return;
+    if (!S.cheia || S.dias.some((i) => semRegra(E.dias[i]))) return;
     const diaria = (i) => ehDiariaDom(E, p, E.dias[i], p.dias[i]);
     const folgas = S.dias.filter((i) => ehFolga(p.dias[i]) || diaria(i)).length;
     const fer = S.dias.filter((i) => AUSENCIA.includes(p.dias[i].t)).length; // feriado fechado, afastamento e férias não contam como folga
@@ -140,7 +144,7 @@ function avisosLoja(E) {
   const out = [];
   const checar = SETORES_OBRIGATORIOS;
   E.dias.forEach((x, i) => {
-    if (x.fechado || x.abre == null) return;
+    if (x.fechado || x.abre == null || semRegra(x)) return;
     checar.forEach(([s, nome]) => {
       const pr = presenca(E, i, s); if (!pr) return;
       let ini = null;
@@ -174,7 +178,7 @@ function indiceCobertura(E, nec, horas) {
   const porSetor = {};
   if (!nec || !horas) return null;
   E.dias.forEach((x, i) => {
-    if (x.fechado || x.abre == null) return;
+    if (x.fechado || x.abre == null || semRegra(x)) return;
     Object.keys(nec).forEach((s) => {
       const n = nec[s] && nec[s][i]; if (!n) return;
       const pr = presenca(E, i, s); if (!pr) return;
