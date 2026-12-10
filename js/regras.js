@@ -9,6 +9,8 @@ const hm = (m) => { if (m == null) return ""; m = ((Math.round(m) % 1440) + 1440
 const minDe = (s) => { if (s == null || s === "") return null; if (typeof s === "number") return s; const [h, m] = String(s).split(":").map(Number); return h * 60 + (m || 0); };
 const horasTxt = (m) => { m = Math.round(m); const h = Math.floor(m / 60), r = m % 60; return r ? `${h}h${String(r).padStart(2, "0")}` : `${h}h`; };
 const dataTxt = (x) => String(x.d).padStart(2, "0") + "/" + x.iso.slice(5, 7);
+/* gerente no domingo não faz horário de almoço (pedido do usuário, 10/12/2026) */
+const gerDomSemAlm = (p, x) => !!(p && x && p.setor === "Gerência" && x.w === 0);
 const trabDe = (c) => (c && c.t === "T" ? c.fim - c.ini - (c.alm ? c.alm[1] - c.alm[0] : 0) : 0);
 /* diarista: pessoa de fora paga pelo dia, até 8h por dia; não segue as regras da 5x2 */
 const ehDiarista = (p) => !!(p && p.diarista);
@@ -54,7 +56,7 @@ function validarPessoa(E, p, o) {
       const trab = trabDe(c), alm = c.alm ? c.alm[1] - c.alm[0] : 0;
       if (x.fechado) add("erro", i, "Escalado com a loja fechada", `A loja não abre em ${dataTxt(x)}${x.feriado ? " (" + x.feriado + ")" : ""}. Marque folga.`);
       if (trab > 480) add("erro", i, `Diária de ${horasTxt(trab)}`, "A diária de domingo da gerência é de até 8h.");
-      if (trab > 360 && alm < 45) add("erro", i, "Almoço menor que 45 min", "Quem trabalha mais de 6h precisa de almoço de 45 min a 2h (acordo coletivo, cl. 22).");
+      if (trab > 360 && alm < 45 && !gerDomSemAlm(p, x)) add("erro", i, "Almoço menor que 45 min", "Quem trabalha mais de 6h precisa de almoço de 45 min a 2h (acordo coletivo, cl. 22).");
       if (alm > 120) add("erro", i, "Almoço maior que 2h", "O almoço pode ir até 2h (acordo coletivo, cl. 22).");
       if (c.fim <= c.ini) add("erro", i, "Saída antes da entrada", "Confira os horários do dia.");
       if (fimAnt != null && c.ini + 1440 - fimAnt < (R.interjornada || 660)) add("erro", i, "Menos de 11h de descanso", `Saiu às ${hm(fimAnt)} no dia anterior e entra às ${hm(c.ini)}. Entre um turno e outro precisa de 11h (CLT art. 66).`);
@@ -75,9 +77,9 @@ function validarPessoa(E, p, o) {
       }
       if (trab > 600) add("erro", i, `Trabalha ${horasTxt(trab)} no dia`, "O máximo por lei é 10h no dia (8h + 2h extras). CLT art. 59.");
       else if (trab > lim) add("erro", i, `Passou de ${horasTxt(lim)} no dia`, dia5x2 ? `Quem é ${p.horas}h por semana trabalha até ${horasTxt(lim)} por dia. Acima disso vira hora extra.` : "O diarista trabalha até 8h no dia.");
-      if (trab > 360 && alm < 45) add("erro", i, "Almoço menor que 45 min", "Quem trabalha mais de 6h precisa de almoço de 45 min a 2h (acordo coletivo, cl. 22).");
+      if (trab > 360 && alm < 45 && !gerDomSemAlm(p, x)) add("erro", i, "Almoço menor que 45 min", "Quem trabalha mais de 6h precisa de almoço de 45 min a 2h (acordo coletivo, cl. 22).");
       if (alm > 120) add("erro", i, "Almoço maior que 2h", "O almoço pode ir até 2h (acordo coletivo, cl. 22).");
-      if (trab > 240 && trab <= 360 && alm < 15) add("erro", i, "Falta a pausa de 15 min", "Quem trabalha de 4h a 6h precisa de pausa de 15 min (CLT art. 71).");
+      if (trab > 240 && trab <= 360 && alm < 15 && !gerDomSemAlm(p, x)) add("erro", i, "Falta a pausa de 15 min", "Quem trabalha de 4h a 6h precisa de pausa de 15 min (CLT art. 71).");
       if (c.fim <= c.ini) add("erro", i, "Saída antes da entrada", "Confira os horários do dia.");
       if (fimAnt != null && c.ini + 1440 - fimAnt < (R.interjornada || 660)) add("erro", i, "Menos de 11h de descanso", `Saiu às ${hm(fimAnt)} no dia anterior e entra às ${hm(c.ini)}. Entre um turno e outro precisa de 11h (CLT art. 66).`);
       if (p.domingoGer && x.w !== 0) add("erro", i, "Só vem no domingo", "Esta pessoa entra só no revezamento dos domingos da gerência.");

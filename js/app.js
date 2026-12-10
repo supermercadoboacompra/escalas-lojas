@@ -1323,6 +1323,7 @@ function horarioSugerido(p, i) {
   let d = melhor ? clone(melhor.c) : (() => { const ini = x.ws ?? 480, lim = limiteDia(p), alm = lim > 360 ? (p.diarista ? 60 : 120) : lim > 240 ? 15 : 0; return montarDia(ini, ini + lim + alm, null, alm); })();
   if (x.we != null && d.fim > x.we) { const dl = d.fim - x.we; d.ini -= dl; d.fim -= dl; if (d.alm) d.alm = [d.alm[0] - dl, d.alm[1] - dl]; }
   if (x.ws != null && d.ini < Math.min(x.ws, p.entradaAtual ?? 9999)) { const ini = Math.min(x.ws, p.entradaAtual ?? 9999); const dl = ini - d.ini; d.ini += dl; d.alm = d.alm ? [d.alm[0] + dl, d.alm[1] + dl] : null; d.fim = Math.min(d.fim + dl, x.we); }
+  if (gerDomSemAlm(p, x) && d.alm) { d.fim -= d.alm[1] - d.alm[0]; d.alm = null; }
   return d;
 }
 function abrirCelula(pid, i) {
@@ -1355,7 +1356,7 @@ function abrirCelula(pid, i) {
     const diaria = domingoDiaria(E, p) && x.w === 0, trab = trabDe(r), lim = diaria ? 480 : limiteDia(p), alm = r.alm ? r.alm[1] - r.alm[0] : 0;
     const temp = clone(p); temp.dias[i] = r;
     const outros = r.t === "T" ? alvos() : [];
-    outros.forEach((j) => { temp.dias[j] = ajustarParaDia(r, j, p); });
+    outros.forEach((j) => { temp.dias[j] = ajustarParaDia(r, j, p, i); });
     const probs = validarPessoa(E, temp, padraoDe(p.id)).filter((v) => v.dia === i || v.dia == null || (sem && sem.dias.includes(v.dia)) || outros.includes(v.dia));
     const o = padraoDe(p.id), mudouDoPadrao = o && !mesmoDia(r, o.dias[i]);
     const pn = abrirPainel(`
@@ -1443,23 +1444,35 @@ function abrirCelula(pid, i) {
     g("#cancelar").onclick = fecharPainel;
     g("#salvar").onclick = () => {
       const outros = r.t === "T" ? alvos() : [];
-      alterar(() => { p.dias[i] = r; outros.forEach((j) => { p.dias[j] = ajustarParaDia(r, j, p); }); }, outros.length ? `Horário aplicado em ${outros.length + 1} dias.` : "Mudança salva.");
+      alterar(() => { p.dias[i] = r; outros.forEach((j) => { p.dias[j] = ajustarParaDia(r, j, p, i); }); }, outros.length ? `Horário aplicado em ${outros.length + 1} dias.` : "Mudança salva.");
       fecharPainel();
     };
   };
   desenhar();
 }
+/* dia com o horário de loja mais comum do mês (referência para turnos aplicados no mês todo) */
+function diaHorarioComum() {
+  const conta = {}; let best = null;
+  E.dias.forEach((y, j) => { if (y.fechado || y.ws == null) return; const k = y.ws + "-" + y.we; conta[k] = (conta[k] || 0) + 1; if (best == null || conta[k] > conta[E.dias[best].ws + "-" + E.dias[best].we]) best = j; });
+  return best;
+}
 /* leva um horário para outro dia, respeitando o horário daquele dia */
-function ajustarParaDia(c, j, p) {
+function ajustarParaDia(c, j, p, ref) {
   const y = E.dias[j], d = clone(c);
   if (d.t !== "T" || y.we == null) return d;
+  // gerente no domingo: sem almoço, mesmas horas de trabalho (sai mais cedo)
+  if (gerDomSemAlm(p, y) && d.alm) { d.fim -= d.alm[1] - d.alm[0]; d.alm = null; }
+  // ref = dia de onde veio o horário escolhido à mão: quem entra antes da abertura (ou sai depois) continua assim; só muda se a loja abrir/fechar em outro horário neste dia
+  const R = ref != null ? E.dias[ref] : null, usaRef = R && R.ws != null && R.we != null;
   // loja abre mais tarde neste dia (ex.: domingo): entra no máximo 15 min antes da abertura, mantendo a jornada
-  const cedo = Math.min(y.ws, p.entradaAtual ?? 9999);
+  const cedo = usaRef ? Math.min(y.ws - Math.max(0, R.ws - d.ini), d.ini) : Math.min(y.ws, p.entradaAtual ?? 9999);
+  const tarde = usaRef ? Math.max(y.we + Math.max(0, d.fim - R.we), y.we) : y.we;
   if (d.ini < cedo) { const dl = cedo - d.ini; d.ini += dl; d.fim += dl; if (d.alm) d.alm = [d.alm[0] + dl, d.alm[1] + dl]; }
-  if (d.fim > y.we) { const dl = d.fim - y.we, ini0 = Math.min(y.ws, p.entradaAtual ?? 9999); const mover = Math.min(dl, Math.max(0, d.ini - ini0)); d.ini -= mover; d.fim -= mover; if (d.alm) d.alm = [d.alm[0] - mover, d.alm[1] - mover]; if (d.fim > y.we) d.fim = y.we; }
+  if (d.fim > tarde) { const dl = d.fim - tarde, ini0 = usaRef ? cedo : Math.min(y.ws, p.entradaAtual ?? 9999); const mover = Math.min(dl, Math.max(0, d.ini - ini0)); d.ini -= mover; d.fim -= mover; if (d.alm) d.alm = [d.alm[0] - mover, d.alm[1] - mover]; if (d.fim > tarde) d.fim = tarde; }
   if (d.alm && d.alm[1] > d.fim - 30) { const dur = d.alm[1] - d.alm[0]; const a = Math.max(d.ini + 60, d.fim - 60 - dur); d.alm = [a, a + dur]; }
   // dia curto (loja fecha cedo): sem almoço longo; até 6h trabalha com pausa de 15 min, até 4h sem pausa
   const vao = d.fim - d.ini;
+  if (gerDomSemAlm(p, y)) return d;
   if (d.alm && vao <= 375) { if (vao > 240) { const a = Math.round((d.ini + vao / 2 - 7.5) / 15) * 15; d.alm = [a, a + 15]; } else d.alm = null; }
   return d;
 }
@@ -1519,7 +1532,7 @@ function abrirPessoa(pid) {
   const pi = $("#pInicio", pn); if (pi) pi.onchange = () => { alterar(() => aplicarInicio(p, pi.value), pi.value > E.dias[0].iso ? `A vaga começa em ${isoBr(pi.value)}. Confira as folgas da primeira semana.` : "A vaga vale o mês todo."); abrirPessoa(pid); };
   const sub = $("#pSub", pn); if (sub) sub.onchange = (e) => { alterar(() => { p.subGerente = e.target.checked; }, e.target.checked ? `${p.nome} agora pode abrir e fechar no lugar do gerente.` : `${p.nome} não substitui mais o gerente.`); abrirPessoa(pid); };
   // turno: aplica o horário em todos os dias de trabalho do mês (respeitando o horário de cada dia)
-  const aplicarTurnoMes = (t) => { if (!t) return; alterar(() => { p.dias = p.dias.map((c, i) => (c.t === "T" ? ajustarParaDia({ t: "T", ini: t.ini, fim: t.fim, alm: t.alm ? [...t.alm] : null }, i, p) : c)); }, `${t.nome ? `Turno "${t.nome}"` : "Horário"} aplicado no mês de ${p.nome}.`); abrirPessoa(pid); };
+  const aplicarTurnoMes = (t) => { if (!t) return; const ref = diaHorarioComum(); alterar(() => { p.dias = p.dias.map((c, i) => (c.t === "T" ? ajustarParaDia({ t: "T", ini: t.ini, fim: t.fim, alm: t.alm ? [...t.alm] : null }, i, p, ref) : c)); }, `${t.nome ? `Turno "${t.nome}"` : "Horário"} aplicado no mês de ${p.nome}.`); abrirPessoa(pid); };
   $$("[data-pturno]", pn).forEach((b) => (b.onclick = () => aplicarTurnoMes(turnosDe(p.setor).find((x) => x.id === b.dataset.pturno))));
   const psug = horariosMaisUsados(p.setor);
   $$("[data-psug]", pn).forEach((b) => (b.onclick = () => aplicarTurnoMes(psug[+b.dataset.psug])));
