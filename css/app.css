@@ -443,3 +443,12 @@ body.movendo, body.movendo * { cursor: grabbing !important; user-select: none; }
 
 /* dias em que as regras não valem (dez/2026 antes do dia 14) */
 .grade-escala th.sem-regra, .grade-escala td.sem-regra, .cab-fixo th.sem-regra { opacity: .4; }
+
+/* Alerta exclusivo: folga no sábado (pede confirmação). */
+.alerta-sabado { display: flex; gap: 14px; align-items: flex-start; margin: -22px -22px 0; padding: 22px; border-radius: 18px 18px 0 0; background: linear-gradient(180deg, var(--aviso-fundo), transparent); border-top: 4px solid var(--laranja); }
+.alerta-sabado-ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 14px; background: var(--laranja); color: #fff; box-shadow: 0 8px 20px -8px var(--laranja); }
+.alerta-sabado-ic .ic { width: 26px; height: 26px; }
+.alerta-sabado p { margin: 0 0 6px; }
+.alerta-sabado-tit { font-size: 1.15rem; font-weight: 800; color: var(--aviso); letter-spacing: -.01em; }
+[data-theme=dark] .alerta-sabado { background: linear-gradient(180deg, rgba(242, 101, 34, .14), transparent); }
+.alerta-sabado b { white-space: nowrap; }

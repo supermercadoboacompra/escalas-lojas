@@ -32,6 +32,7 @@ const IC = {
   arrastar: '<circle cx="9" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.3" fill="currentColor" stroke="none"/>',
   cadeado: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   esq: '<path d="M15 5l-7 7 7 7"/>', dir: '<path d="M9 5l7 7-7 7"/>',
+  alerta: '<path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".9" fill="currentColor" stroke="none"/>',
   pessoas: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2c3 .2 5.5 2.6 5.5 5.8"/>',
 };
 const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${IC[n]}</svg>`;
@@ -60,6 +61,14 @@ function modal(html, botoes) {
   $$("button[data-k]", f).forEach((bt) => (bt.onclick = async () => { const b = botoes[+bt.dataset.k]; if (b.fn && (await b.fn(f)) === false) return; fechar(); }));
   document.body.appendChild(f);
   return f;
+}
+/* Folga no sábado: não é mais erro, mas pede confirmação com um alerta próprio antes de marcar. */
+function confirmarFolgaSabado(nome, dia, fn) {
+  modal(`<div class="alerta-sabado"><span class="alerta-sabado-ic">${ic("alerta")}</span><div>
+    <p class="alerta-sabado-tit">Folga no sábado</p>
+    <p>Você está colocando <b>${esc(nome)}</b> de folga no <b>sábado, ${esc(dia)}</b>.</p>
+    <p class="dica">Sábado é um dos dias de mais movimento da loja. Tem certeza de que quer fazer isso?</p></div></div>`,
+    [{ rotulo: "Cancelar" }, { rotulo: "Sim, folga no sábado", tipo: "laranja", fn }]);
 }
 function fecharPainel() { const p = $(".fundo-painel"); if (p) p.remove(); }
 function abrirPainel(html) {
@@ -1434,8 +1443,11 @@ function abrirCelula(pid, i) {
     $$("[data-alc]", pn).forEach((el) => (el.onchange = () => { alcance = el.checked ? el.dataset.alc : ""; desenhar(); }));
     $$("[data-j]", pn).forEach((b) => (b.onclick = () => {
       const j = +b.dataset.j, de = p.dias[j];
-      alterar(() => { p.dias[i] = ajustarParaDia(de, i, p); p.dias[j] = { t: E.dias[j].w === 0 ? "D" : "F" }; }, `Folga trocada para ${DIAS_CURTO[E.dias[j].w]} ${dataTxt(E.dias[j])}.`);
-      abrirCelula(pid, i);
+      const trocar = () => {
+        alterar(() => { p.dias[i] = ajustarParaDia(de, i, p); p.dias[j] = { t: E.dias[j].w === 0 ? "D" : "F" }; }, `Folga trocada para ${DIAS_CURTO[E.dias[j].w]} ${dataTxt(E.dias[j])}.`);
+        abrirCelula(pid, i);
+      };
+      if (E.dias[j].w === 6) confirmarFolgaSabado(p.nome, dataTxt(E.dias[j]), trocar); else trocar();
     }));
     if (g("#padrao")) g("#padrao").onclick = () => { r = clone(o.dias[i]); desenhar(); };
     const fixar = (tipo) => { let msg = ""; if (alterar(() => { p.dias[i] = { t: "F" }; msg = fixarFolga(p, tipo, x.w); }, "")) toast(msg, { rotulo: "Desfazer", fn: desfazer }); abrirCelula(pid, i); };
@@ -1444,8 +1456,12 @@ function abrirCelula(pid, i) {
     g("#cancelar").onclick = fecharPainel;
     g("#salvar").onclick = () => {
       const outros = r.t === "T" ? alvos() : [];
-      alterar(() => { p.dias[i] = r; outros.forEach((j) => { p.dias[j] = ajustarParaDia(r, j, p, i); }); }, outros.length ? `Horário aplicado em ${outros.length + 1} dias.` : "Mudança salva.");
-      fecharPainel();
+      const gravar = () => {
+        alterar(() => { p.dias[i] = r; outros.forEach((j) => { p.dias[j] = ajustarParaDia(r, j, p, i); }); }, outros.length ? `Horário aplicado em ${outros.length + 1} dias.` : "Mudança salva.");
+        fecharPainel();
+      };
+      // Folga nova num sábado: pede confirmação antes.
+      if (r.t === "F" && x.w === 6 && p.dias[i].t !== "F") confirmarFolgaSabado(p.nome, dataTxt(x), gravar); else gravar();
     };
   };
   desenhar();
@@ -2036,7 +2052,7 @@ function telaRegras(c) {
     "Escala <b>5x2</b>: 2 folgas por semana.",
     "<b>1 folga fixa</b> num dia da semana (segunda a sexta), sempre no mesmo dia.",
     "<b>A outra folga é no domingo.</b> Na semana em que a pessoa trabalha no domingo, essa folga vai para um dia da semana.",
-    "<b>Ninguém folga no sábado.</b>",
+    "<b>Folga no sábado só com confirmação:</b> ao marcar, o site pede para confirmar.",
     ...(E.pessoas.some((p) => domingoDiaria(E, p)) ? ["<b>Gerência nesta loja:</b> o domingo é pago como <b>diária</b>, em revezamento no mês: <b>2 gerentes por domingo, 1 abrindo e 1 fechando</b>, até 8h cada. Esse domingo não entra na 5x2 (não conta nas horas da semana nem nos dias seguidos); na 5x2 o gerente folga todo domingo."] : []),
     "No máximo 5 dias seguidos de trabalho.",
   ])}
