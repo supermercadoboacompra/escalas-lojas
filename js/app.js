@@ -2047,7 +2047,7 @@ function telaRegras(c) {
   ])}
   ${bloco("Jornada", t.lei, [
     "Quem é <b>42h</b> por semana trabalha <b>8h24 por dia</b>, 5 dias.",
-    "Quem era 36h passa a <b>30h</b> (6h por dia). Horista de 24h continua com 24h.",
+    "Quem era 36h passa a <b>30h</b> por semana (pode passar de 6h no dia, até 8h, desde que a semana feche em 30h). Horista de 24h continua com 24h.",
     "Passou do limite do dia, vira hora extra. Nunca mais de 10h no dia (CLT art. 59).",
     "As horas da semana não podem passar do contrato.",
   ])}

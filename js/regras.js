@@ -45,7 +45,8 @@ function saidaPara(p, ini, almDur) { return ini + limiteDia(p) + almDur; }
 function validarPessoa(E, p, o) {
   const out = [], R = E.regras || {}, L = E.loja;
   const add = (nivel, dia, texto, explica) => out.push({ nivel, pessoa: p.id, dia, texto, explica });
-  const lim = limiteDia(p), dia5x2 = !ehDiarista(p);
+  /* quem é 30h não fica mais preso a 6h por dia (pedido do usuário, 11/12/2026): vale o teto normal de 8h; o total da semana continua 30h */
+  const lim = !ehDiarista(p) && p.horas === 30 ? 480 : limiteDia(p), dia5x2 = !ehDiarista(p);
   const saidaMax = minDe(p.saidaMax), entradaMin = minDe(p.entradaMin);
   let seguidos = 0, fimAnt = null, domFolga = 0, domAntTrab = false;
   E.dias.forEach((x, i) => {
