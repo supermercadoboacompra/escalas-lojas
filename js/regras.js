@@ -80,7 +80,8 @@ function validarPessoa(E, p, o) {
       else if (trab > lim) add("erro", i, `Passou de ${horasTxt(lim)} no dia`, dia5x2 ? `Quem é ${p.horas}h por semana trabalha até ${horasTxt(lim)} por dia. Acima disso vira hora extra.` : "O diarista trabalha até 8h no dia.");
       if (trab > 360 && alm < 45 && !gerDomSemAlm(p, x)) add("erro", i, "Almoço menor que 45 min", "Quem trabalha mais de 6h precisa de almoço de 45 min a 2h (acordo coletivo, cl. 22).");
       if (alm > 120) add("erro", i, "Almoço maior que 2h", "O almoço pode ir até 2h (acordo coletivo, cl. 22).");
-      if (trab > 240 && trab <= 360 && alm < 15 && !gerDomSemAlm(p, x)) add("erro", i, "Falta a pausa de 15 min", "Quem trabalha de 4h a 6h precisa de pausa de 15 min (CLT art. 71).");
+      // "sem pausa reconhecido" (pedido do usuário, 11/12/2026: ex. jornada de 4h48 em que a pausa mudaria a saída): vira aviso, não trava
+      if (trab > 240 && trab <= 360 && alm < 15 && !gerDomSemAlm(p, x)) { if (p.semPausa) add("aviso", i, "Sem pausa: reconhecido pela loja", "A loja marcou que esta pessoa fica sem a pausa de 15 min. A lei (CLT art. 71) pede a pausa de 4h a 6h; sem ela, os 15 min podem ser cobrados como hora extra."); else add("erro", i, "Falta a pausa de 15 min", "Quem trabalha de 4h a 6h precisa de pausa de 15 min (CLT art. 71). Se a loja decidiu que fica sem pausa, marque \"Sem pausa de 15 min\" na ficha da pessoa."); }
       if (c.fim <= c.ini) add("erro", i, "Saída antes da entrada", "Confira os horários do dia.");
       if (fimAnt != null && c.ini + 1440 - fimAnt < (R.interjornada || 660)) add("erro", i, "Menos de 11h de descanso", `Saiu às ${hm(fimAnt)} no dia anterior e entra às ${hm(c.ini)}. Entre um turno e outro precisa de 11h (CLT art. 66).`);
       if (p.domingoGer && x.w !== 0) add("erro", i, "Só vem no domingo", "Esta pessoa entra só no revezamento dos domingos da gerência.");
