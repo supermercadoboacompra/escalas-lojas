@@ -27,7 +27,8 @@ const semRegra = (x) => { const ini = x && x.iso && INICIO_REGRAS[x.iso.slice(0,
 const ehFolga = (c) => c && (c.t === "F" || c.t === "D");
 /* domingo da gerência é pago como diária, em revezamento: SBC 1 desde 30/11/2026, TODAS as lojas desde 06/12/2026 (pedido do usuário):
    o domingo trabalhado pelo gerente fica fora da 5x2 (não conta horas, dias seguidos nem folgas) */
-const domingoDiaria = (E, p) => !!(E && E.loja && p && p.setor === "Gerência" && !p.diarista);
+/* 12/12/2026: também vale para quem tem "Domingo por diária" marcado na ficha (p.domDiaria), em qualquer setor (ex.: fiscal) */
+const domingoDiaria = (E, p) => !!(E && E.loja && p && !p.diarista && (p.setor === "Gerência" || p.domDiaria));
 const ehDiariaDom = (E, p, x, c) => domingoDiaria(E, p) && x && x.w === 0 && c && c.t === "T";
 const ativos = (E) => E.pessoas.filter((p) => !p.fora);
 
@@ -56,7 +57,7 @@ function validarPessoa(E, p, o) {
       // diária de domingo da gerência: só as regras do dia (lei); para a 5x2 conta como domingo de folga
       const trab = trabDe(c), alm = c.alm ? c.alm[1] - c.alm[0] : 0;
       if (x.fechado) add("erro", i, "Escalado com a loja fechada", `A loja não abre em ${dataTxt(x)}${x.feriado ? " (" + x.feriado + ")" : ""}. Marque folga.`);
-      if (trab > 480) add("erro", i, `Diária de ${horasTxt(trab)}`, "A diária de domingo da gerência é de até 8h.");
+      if (trab > 480) add("erro", i, `Diária de ${horasTxt(trab)}`, "A diária de domingo é de até 8h.");
       if (trab > 360 && alm < 45 && !gerDomSemAlm(p, x)) add("erro", i, "Almoço menor que 45 min", "Quem trabalha mais de 6h precisa de almoço de 45 min a 2h (acordo coletivo, cl. 22).");
       if (alm > 120) add("erro", i, "Almoço maior que 2h", "O almoço pode ir até 2h (acordo coletivo, cl. 22).");
       if (c.fim <= c.ini) add("erro", i, "Saída antes da entrada", "Confira os horários do dia.");

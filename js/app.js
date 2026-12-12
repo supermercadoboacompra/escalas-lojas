@@ -435,7 +435,7 @@ function sanear(A, B) {
     id: t(p.id, 40), chave: n(p.chave), nome: t(p.nome), nomeCompleto: t(p.nomeCompleto), cargo: t(p.cargo), setor: t(p.setor, 40),
     horas: [42, 40, 36, 30, 24, 20].includes(+p.horas) ? +p.horas : horaCheia(B), turno: p.turno === "M" || p.turno === "T" ? p.turno : null,
     saidaMax: horaCombinada(p.saidaMax), entradaMin: horaCombinada(p.entradaMin),
-    entradaAtual: n(p.entradaAtual), semDomingo: !!p.semDomingo, semFeriado: !!p.semFeriado, semPausa: !!p.semPausa, novo: !!p.novo, subGerente: !!p.subGerente, grupo: ["A", "I", "F"].includes(p.grupo) ? p.grupo : null,
+    entradaAtual: n(p.entradaAtual), semDomingo: !!p.semDomingo, semFeriado: !!p.semFeriado, semPausa: !!p.semPausa, novo: !!p.novo, subGerente: !!p.subGerente, domDiaria: !!p.domDiaria, grupo: ["A", "I", "F"].includes(p.grupo) ? p.grupo : null,
     fs: +p.fs >= 1 && +p.fs <= 5 ? +p.fs : null, fq: +p.fq >= 1 && +p.fq <= 5 && +p.fq !== +p.fs ? +p.fq : null,
     vaga: !!p.vaga, diarista: !!p.diarista, domingoGer: !!p.domingoGer, inicio: /^\d{4}-\d{2}-\d{2}$/.test(String(p.inicio || "")) ? String(p.inicio) : null,
     fora: p.fora ? { motivo: t(p.fora.motivo, 60) } : undefined,
@@ -445,7 +445,7 @@ function sanear(A, B) {
       return { t: ["F", "D", "X", "A", "V", "N", "L"].includes(c.t) ? c.t : p.diarista ? "L" : "F" };
     }),
   }));
-  out.pessoas.forEach((p) => { if (!p.fora) delete p.fora; if (p.chave == null) delete p.chave; if (!p.vaga) delete p.vaga; if (!p.diarista) delete p.diarista; if (!p.domingoGer) delete p.domingoGer; if (!p.inicio) delete p.inicio; if (!p.fs || p.diarista) delete p.fs; if (!p.fq || p.diarista) delete p.fq; if (!p.grupo) delete p.grupo; });
+  out.pessoas.forEach((p) => { if (!p.fora) delete p.fora; if (p.chave == null) delete p.chave; if (!p.vaga) delete p.vaga; if (!p.diarista) delete p.diarista; if (!p.domingoGer) delete p.domingoGer; if (!p.domDiaria) delete p.domDiaria; if (!p.inicio) delete p.inicio; if (!p.fs || p.diarista) delete p.fs; if (!p.fq || p.diarista) delete p.fq; if (!p.grupo) delete p.grupo; });
   // turnos por setor cadastrados pela loja
   const fonteT = (A && A.turnos && typeof A.turnos === "object") ? A.turnos : (B.turnos && typeof B.turnos === "object" ? B.turnos : {});
   out.turnos = {};
@@ -867,7 +867,7 @@ function montarCopia(D, S, ciclo) {
     S.pessoas.forEach((p) => {
       const q = D.pessoas.find((x) => mesmo(x, p));
       const nova = clone(q || p);
-      ["nome", "nomeCompleto", "setor", "horas", "turno", "saidaMax", "entradaMin", "semDomingo", "semFeriado", "semPausa", "subGerente", "vaga", "diarista", "domingoGer", "inicio", "fora"].forEach((k) => { if (p[k] !== undefined) nova[k] = clone(p[k]); else delete nova[k]; });
+      ["nome", "nomeCompleto", "setor", "horas", "turno", "saidaMax", "entradaMin", "semDomingo", "semFeriado", "semPausa", "subGerente", "domDiaria", "vaga", "diarista", "domingoGer", "inicio", "fora"].forEach((k) => { if (p[k] !== undefined) nova[k] = clone(p[k]); else delete nova[k]; });
       if (ciclo) { nova.dias = diasPelaRegra(p, S, D, nova, q); pessoas.push(nova); return; }
       nova.dias = D.dias.map((x, j) => {
         let i = deOnde[j];
@@ -1120,7 +1120,7 @@ function telaEscala(c) {
     <button class="btn" id="excel">${ic("baixar")} Excel</button>
     <button class="btn" id="usarBase" title="Salva esta escala como base em outros meses (seguintes ou anteriores), repetindo a regra de folgas e horários">${ic("repetir")} Usar em outros meses</button>
   </div>
-  <div class="legenda"><span><i style="background:var(--manha)"></i>manhã (entrada e saída)</span><span><i style="background:var(--tarde)"></i>tarde</span><span><i style="background:var(--folga)"></i>F = folga</span><span><i style="background:var(--dom)"></i>DOM = folga no domingo</span>${E.pessoas.some((p) => domingoDiaria(E, p)) ? `<span><i class="tag-diaria" style="position:static">DIÁRIA</i> = domingo da gerência pago como diária (fora da 5x2)</span>` : ""}<span><i style="background:var(--afa)"></i>AFAST = afastado</span><span><i style="background:var(--vac)"></i>FÉRIAS</span><span><i style="background:var(--fechado)"></i>loja fechada</span>${vagas().length ? `<span><i style="border:1.5px dashed var(--laranja);background:transparent"></i>VAGA = ainda vai contratar</span>` : ""}${diaristasQ().length ? `<span>${SELO_DIARISTA}– = o diarista não vem</span>` : ""}<span><i style="background:var(--laranja);width:8px;height:8px;border-radius:50%"></i>mudou do padrão</span><span><i style="box-shadow:inset 0 0 0 2px var(--erro)"></i>arrumar</span><span><i style="box-shadow:inset 0 0 0 2px var(--amarelo)"></i>aviso</span></div>
+  <div class="legenda"><span><i style="background:var(--manha)"></i>manhã (entrada e saída)</span><span><i style="background:var(--tarde)"></i>tarde</span><span><i style="background:var(--folga)"></i>F = folga</span><span><i style="background:var(--dom)"></i>DOM = folga no domingo</span>${E.pessoas.some((p) => domingoDiaria(E, p)) ? `<span><i class="tag-diaria" style="position:static">DIÁRIA</i> = domingo pago como diária (fora da 5x2)</span>` : ""}<span><i style="background:var(--afa)"></i>AFAST = afastado</span><span><i style="background:var(--vac)"></i>FÉRIAS</span><span><i style="background:var(--fechado)"></i>loja fechada</span>${vagas().length ? `<span><i style="border:1.5px dashed var(--laranja);background:transparent"></i>VAGA = ainda vai contratar</span>` : ""}${diaristasQ().length ? `<span>${SELO_DIARISTA}– = o diarista não vem</span>` : ""}<span><i style="background:var(--laranja);width:8px;height:8px;border-radius:50%"></i>mudou do padrão</span><span><i style="box-shadow:inset 0 0 0 2px var(--erro)"></i>arrumar</span><span><i style="box-shadow:inset 0 0 0 2px var(--amarelo)"></i>aviso</span></div>
   <div class="grade-escala ${lancada ? "travada" : ""}"><table>
     <thead><tr><th class="nome">Pessoa</th>${E.dias.map((x, i) => `<th ${semRegra(x) ? 'title="Regras não valem neste dia"' : ""} class="${semRegra(x) ? "sem-regra " : ""}${x.w === 0 ? "dom" : ""} ${iniSemana(i) ? "semana-ini" : ""}">${LETRA[x.w]}<span class="n">${String(x.d).padStart(2, "0")}</span></th>`).join("")}</tr>
     <tr class="conta"><th class="nome" style="top:38px">trabalhando no dia</th>${E.dias.map((x, i) => `<th class="${iniSemana(i) ? "semana-ini" : ""}">${x.fechado ? "" : conta[i]}</th>`).join("")}</tr></thead>
@@ -1573,6 +1573,7 @@ function abrirPessoa(pid) {
       <label class="campo"><span>Subgrupo no setor</span><select id="pGrupo" ${travar ? "disabled" : ""}><option value="">Automático (${NOME_SUBGRUPO[subgrupoAuto(p)]})</option>${SUBGRUPOS.map(([g, nm]) => `<option value="${g}" ${p.grupo === g ? "selected" : ""}>${nm}</option>`).join("")}</select></label>
       ${p.diarista ? "" : `<label class="campo"><span>Horas por semana</span><select id="pHoras" ${travar ? "disabled" : ""}>${[42, 40, 36, 30, 24, 20].map((h) => `<option value="${h}" ${h === p.horas ? "selected" : ""}>${h}h</option>`).join("")}</select></label>`}
     </div>
+    ${p.setor !== "Gerência" && !p.diarista ? `<label class="marcar"><input type="checkbox" id="pDomDia" ${p.domDiaria ? "checked" : ""} ${travar ? "disabled" : ""}><span><b>Domingo por diária</b>: o domingo que trabalhar é pago à parte e fica fora da 5x2 (não conta nas horas da semana, nos dias seguidos nem nas folgas).</span></label>` : ""}
     ${p.setor !== "Gerência" ? `<label class="marcar"><input type="checkbox" id="pSub" ${p.subGerente ? "checked" : ""} ${travar ? "disabled" : ""}><span><b>Substitui o gerente</b>: pode abrir e fechar a loja quando não tiver gerente (conta para a regra de 1 gerente na abertura e 1 no fechamento).</span></label>` : ""}
     ${p.diarista ? "" : `<label class="marcar"><input type="checkbox" id="pSemPausa" ${p.semPausa ? "checked" : ""} ${travar ? "disabled" : ""}><span><b>Sem pausa de 15 min</b>: para quem trabalha de 4h a 6h e a loja decidiu não dar a pausa (a saída não muda). O erro vira aviso; a lei pede a pausa (CLT art. 71).</span></label>`}
     ${restr.length ? `<p class="dica"><b>Combinado:</b> ${restr.map(esc).join(" · ")}</p>` : ""}
@@ -1600,6 +1601,7 @@ function abrirPessoa(pid) {
   const nv = $("#pNomeVaga", pn); if (nv) nv.onchange = () => { const v = nv.value.trim(); if (v.length < 3) { nv.value = p.nome; return; } alterar(() => { p.nome = v; p.nomeCompleto = v; }, p.diarista ? "Nome mudado." : "Nome da vaga mudado."); abrirPessoa(pid); };
   const pi = $("#pInicio", pn); if (pi) pi.onchange = () => { alterar(() => aplicarInicio(p, pi.value), pi.value > E.dias[0].iso ? `A vaga começa em ${isoBr(pi.value)}. Confira as folgas da primeira semana.` : "A vaga vale o mês todo."); abrirPessoa(pid); };
   const semP = $("#pSemPausa", pn); if (semP) semP.onchange = (e) => { alterar(() => { p.semPausa = e.target.checked; }, e.target.checked ? `${p.nome}: sem pausa de 15 min, reconhecido pela loja.` : `${p.nome} volta a precisar da pausa de 15 min.`); abrirPessoa(pid); };
+  const dd_ = $("#pDomDia", pn); if (dd_) dd_.onchange = (e) => { alterar(() => { p.domDiaria = e.target.checked; }, e.target.checked ? `${p.nome}: domingo agora é por diária (fora da 5x2).` : `${p.nome}: domingo volta a contar na 5x2.`); abrirPessoa(pid); };
   const sub = $("#pSub", pn); if (sub) sub.onchange = (e) => { alterar(() => { p.subGerente = e.target.checked; }, e.target.checked ? `${p.nome} agora pode abrir e fechar no lugar do gerente.` : `${p.nome} não substitui mais o gerente.`); abrirPessoa(pid); };
   // turno: aplica o horário em todos os dias de trabalho do mês (respeitando o horário de cada dia)
   const aplicarTurnoMes = (t) => { if (!t) return; const ref = diaHorarioComum(); alterar(() => { p.dias = p.dias.map((c, i) => (c.t === "T" ? ajustarParaDia({ t: "T", ini: t.ini, fim: t.fim, alm: t.alm ? [...t.alm] : null }, i, p, ref) : c)); }, `${t.nome ? `Turno "${t.nome}"` : "Horário"} aplicado no mês de ${p.nome}.`); abrirPessoa(pid); };
@@ -1626,7 +1628,7 @@ function incluirPessoa(pre) {
   const setorPre = setores.find((s) => norm(pre.setor).includes(norm(s)) || norm(s).includes(norm(pre.setor) || "§")) || pre.setorEscala || "";
   const vagaPre = !!pre.vaga && pre.chave == null;
   modal(`<h2>Incluir pessoa</h2>
-    ${pre.chave != null ? "" : `<div class="escolha" id="nTipo"><button data-tipo="p" class="${vagaPre ? "" : "sel"}">Pessoa do quadro</button><button data-tipo="v" class="${vagaPre ? "sel" : ""}">Vaga: ainda vai contratar</button><button data-tipo="d">Diarista: cobre dias ou horários</button>${E.pessoas.some((p) => domingoDiaria(E, p)) ? `<button data-tipo="g">Gerência só no domingo (dono ou outra pessoa)</button>` : ""}</div>
+    ${pre.chave != null ? "" : `<div class="escolha" id="nTipo"><button data-tipo="p" class="${vagaPre ? "" : "sel"}">Pessoa do quadro</button><button data-tipo="v" class="${vagaPre ? "sel" : ""}">Vaga: ainda vai contratar</button><button data-tipo="d">Diarista: cobre dias ou horários</button>${E.pessoas.some((p) => p.setor === "Gerência" && domingoDiaria(E, p)) ? `<button data-tipo="g">Gerência só no domingo (dono ou outra pessoa)</button>` : ""}</div>
     <div id="nGerC" class="escolha" style="display:none"><button type="button" data-ger="abre" class="sel">Abre (até 14h)</button><button type="button" data-ger="fecha">Fecha (a partir das 14h)</button></div>`}
     <p class="dica" id="nDica"></p>
     <label class="campo"><span id="nNomeRot">Nome</span><input id="nNome" placeholder="Nome e sobrenome" value="${esc(pre.nome || "")}"></label>
@@ -1898,7 +1900,7 @@ function telaEquipe(c) {
       <span class="eq-selos">${inc ? `<span class="selo-regra falta">faltam ${inc.era - inc.agora}</span>` : ""}${obrig[s] ? `<span class="selo-regra ${pouco ? "falta" : "emp"}">${pouco ? "obrigatório: pouca gente" : "obrigatório"}</span>` : ""}</span></summary>
       ${inc ? `<p class="dica" style="color:var(--erro)">Setor incompleto: eram ${inc.era} pessoas na escala padrão, agora ${inc.agora}. Alguém saiu ou está afastado o mês todo e ninguém entrou no lugar.</p>` : ""}
       ${pouco ? (s === "Gerência" ? `<p class="dica" style="color:var(--erro)">Só ${n} ${n === 1 ? "gerente" : "gerentes"}: com 5x2 não dá para ter gerente abrindo e fechando todo dia (precisa de 3). Toque em alguém de confiança (fiscal, encarregado) e marque <b>"Substitui o gerente"</b>${subs.length ? `. Substitutos hoje: ${subs.map((q) => esc(q.nome)).join(", ")}` : ""}.</p>` : `<p class="dica" style="color:var(--erro)">Setor obrigatório com ${n} ${n === 1 ? "pessoa" : "pessoas"}: com folgas e almoço não dá para cobrir todos os horários. O ideal é pelo menos 3.</p>`) : ""}
-      <div class="eq-lista">${ps.map((p) => { const r = resumoPessoa(p); const comb = [p.subGerente && "substitui o gerente", p.entradaMin && `entra a partir das ${p.entradaMin}`, p.saidaMax && `sai até as ${p.saidaMax}`, p.semDomingo && p.horas !== 30 && "não trabalha domingo", p.semFeriado && "não trabalha feriado", p.semPausa && "sem pausa de 15 min"].filter(Boolean);
+      <div class="eq-lista">${ps.map((p) => { const r = resumoPessoa(p); const comb = [p.subGerente && "substitui o gerente", p.domDiaria && p.setor !== "Gerência" && "domingo por diária", p.entradaMin && `entra a partir das ${p.entradaMin}`, p.saidaMax && `sai até as ${p.saidaMax}`, p.semDomingo && p.horas !== 30 && "não trabalha domingo", p.semFeriado && "não trabalha feriado", p.semPausa && "sem pausa de 15 min"].filter(Boolean);
         return `<button class="eq-pessoa" data-p="${esc(p.id)}"><span class="eq-avatar ${r.turno === "manhã" ? "m" : "t"}">${esc(p.nome.split(" ").map((x) => x[0]).slice(0, 2).join(""))}</span>
           <span class="eq-info"><b>${seloDe(p)}${esc(p.nome)}</b><small>${p.vaga ? (p.inicio ? "a contratar · começa " + isoBr(p.inicio) : "a contratar") : p.diarista ? "paga pelo dia, até 8h" : esc(tituloBonito(p.cargo || "")) + (p.novo ? " · incluída" : "")}</small>
           <span class="eq-tags">${p.diarista ? `<i>${diasDoDiarista(p)} ${diasDoDiarista(p) === 1 ? "dia" : "dias"} no mês</i><i>${esc(r.horario)}</i>` : `<i>${p.horas}h</i><i>${esc(r.horario)}</i><i>folga fixa: ${esc(r.folgaFixa)}</i><i>domingo: ${esc(r.domingo)}</i>`}${comb.map((t) => `<i class="comb">${esc(t)}</i>`).join("")}</span></span></button>`; }).join("")}</div></details>`;
@@ -2105,7 +2107,7 @@ function telaRegras(c) {
     "<b>1 folga fixa</b> num dia da semana (segunda a sexta), sempre no mesmo dia.",
     "<b>A outra folga é no domingo.</b> Na semana em que a pessoa trabalha no domingo, essa folga vai para um dia da semana.",
     "<b>Folga no sábado só com confirmação:</b> ao marcar, o site pede para confirmar.",
-    ...(E.pessoas.some((p) => domingoDiaria(E, p)) ? ["<b>Gerência nesta loja:</b> o domingo é pago como <b>diária</b>, em revezamento no mês: <b>2 gerentes por domingo, 1 abrindo e 1 fechando</b>, até 8h cada. Esse domingo não entra na 5x2 (não conta nas horas da semana nem nos dias seguidos); na 5x2 o gerente folga todo domingo."] : []),
+    ...(E.pessoas.some((p) => p.setor === "Gerência" && domingoDiaria(E, p)) ? ["<b>Gerência nesta loja:</b> o domingo é pago como <b>diária</b>, em revezamento no mês: <b>2 gerentes por domingo, 1 abrindo e 1 fechando</b>, até 8h cada. Esse domingo não entra na 5x2 (não conta nas horas da semana nem nos dias seguidos); na 5x2 o gerente folga todo domingo."] : []),
     "No máximo 5 dias seguidos de trabalho.",
   ])}
   ${bloco("Domingo", t.emp, [
