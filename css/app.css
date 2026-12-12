@@ -452,3 +452,13 @@ body.movendo, body.movendo * { cursor: grabbing !important; user-select: none; }
 .alerta-sabado-tit { font-size: 1.15rem; font-weight: 800; color: var(--aviso); letter-spacing: -.01em; }
 [data-theme=dark] .alerta-sabado { background: linear-gradient(180deg, rgba(242, 101, 34, .14), transparent); }
 .alerta-sabado b { white-space: nowrap; }
+/* menu do botão direito / toque longo nas escalas (Abrir, Renomear, Apagar) */
+.ctx-menu { position: fixed; z-index: 200; min-width: 210px; max-width: 280px; background: var(--sup); color: var(--texto); border: 1px solid var(--borda); border-radius: 12px; box-shadow: 0 18px 40px -12px rgba(0, 20, 40, .38); padding: 6px; }
+.ctx-menu .ctx-titulo { margin: 4px 10px 6px; font-size: 12px; color: var(--texto2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctx-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; background: none; border-radius: 8px; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ctx-menu button .ic { width: 17px; height: 17px; flex: none; }
+.ctx-menu button:hover:not([disabled]), .ctx-menu button:focus-visible { background: var(--sup2); outline: none; }
+.ctx-menu button.perigo:not([disabled]) { color: #c0392b; }
+.ctx-menu button[disabled] { opacity: .4; cursor: not-allowed; }
+.ctx-menu .ctx-nota { margin: 6px 10px 4px; font-size: 12px; color: var(--texto2); line-height: 1.35; }
+.ver-item { -webkit-touch-callout: none; user-select: none; }

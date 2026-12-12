@@ -34,6 +34,9 @@ const IC = {
   esq: '<path d="M15 5l-7 7 7 7"/>', dir: '<path d="M9 5l7 7-7 7"/>',
   alerta: '<path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".9" fill="currentColor" stroke="none"/>',
   pessoas: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2c3 .2 5.5 2.6 5.5 5.8"/>',
+  olho: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  lapis: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z"/><path d="M13.5 6.5l4 4"/>',
+  lixo: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
 };
 const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${IC[n]}</svg>`;
 const ehAdmin = () => ACESSO && ACESSO.papel === "admin";
@@ -126,9 +129,20 @@ async function iniciar() {
   if (!LISTA.length) { $("#conteudo").innerHTML = `<section class="cartao centro"><p>Ainda não tem escala para a sua loja.</p></section>`; return; }
   $("#abas").style.display = "";
   let alvo = null; try { alvo = localStorage.getItem("escala.aberta"); } catch (e) {}
-  if (!LISTA.some((l) => l.id === alvo)) alvo = ehAdmin() ? null : LISTA[0].id;
+  // abre sempre no MÊS SEGUINTE ao de hoje (ex.: em dezembro abre janeiro), na loja que estava aberta
+  const lojaSalva = (LISTA.find((l) => l.id === alvo) || {}).loja_cod;
+  alvo = lojaSalva ? mesInicial(lojaSalva) : ehAdmin() ? null : mesInicial(LISTA[0].loja_cod);
   if (alvo) await abrirEscala(alvo); else { montarTopo(); if (!location.hash || location.hash === "#/") location.hash = "#/lojas"; render(); }
   if (!iniciar._ok) { iniciar._ok = true; window.addEventListener("hashchange", render); window.addEventListener("beforeunload", (e) => { if (_salvarT || _salvando || SUJO) { e.preventDefault(); e.returnValue = ""; } }); }
+}
+/* mês que abre primeiro: o seguinte ao de hoje; se não existir, o primeiro dali em diante; senão o mais recente */
+function mesInicial(cod) {
+  const ms = LISTA.filter((l) => l.loja_cod === cod).sort((a, b) => String(a.mes).localeCompare(String(b.mes)));
+  if (!ms.length) return null;
+  const h = new Date(); const prox = new Date(h.getFullYear(), h.getMonth() + 1, 1);
+  const alvo = prox.getFullYear() + "-" + String(prox.getMonth() + 1).padStart(2, "0");
+  const m = ms.find((l) => String(l.mes).slice(0, 7) === alvo) || ms.find((l) => String(l.mes).slice(0, 7) > alvo) || ms[ms.length - 1];
+  return m.id;
 }
 const ORDEM_LOJAS = ["SBC 1", "SBC 2", "SBC 3", "SBC 4", "SBC 5", "SL 1", "SL 2", "SL 3", "SL 4", "PA", "Locatelli 1", "Locatelli 2", "Artena", "PMN"];
 
@@ -202,7 +216,45 @@ function ligarMenuEscalas() {
   const fora = (e) => { if (!m.contains(e.target)) fechar(); };
   const tecla = (e) => { if (e.key === "Escape") { fechar(); bt.focus(); } };
   bt.onclick = () => { if (!li.hidden) return fechar(); li.hidden = false; bt.setAttribute("aria-expanded", "true"); document.addEventListener("click", fora, true); document.addEventListener("keydown", tecla, true); const s = $(".ver-item.sel", li); if (s) s.focus(); };
-  $$(".ver-item", li).forEach((b) => (b.onclick = () => { fechar(); const id = b.dataset.ver || null; if ((ABERTA ? ABERTA.id : null) === id) return; abrirVersao(id); }));
+  $$(".ver-item", li).forEach((b) => {
+    b.onclick = () => { if (b._longo) { b._longo = false; return; } fechar(); const id = b.dataset.ver || null; if ((ABERTA ? ABERTA.id : null) === id) return; abrirVersao(id); };
+    // botão direito (computador) ou dedo parado (celular): menu com Abrir / Renomear / Apagar
+    b.oncontextmenu = (e) => { e.preventDefault(); menuAcoesEscala(b, e.clientX, e.clientY, fechar); };
+    let t = null;
+    b.addEventListener("touchstart", (e) => { const p = e.touches[0]; t = setTimeout(() => { b._longo = true; menuAcoesEscala(b, p.clientX, p.clientY, fechar); }, 550); }, { passive: true });
+    ["touchend", "touchmove", "touchcancel"].forEach((ev) => b.addEventListener(ev, () => clearTimeout(t), { passive: true }));
+  });
+}
+function menuAcoesEscala(b, x, y, fecharLista) {
+  fecharAcoesEscala();
+  const id = b.dataset.ver || null; const v = id ? VERSOES.find((q) => q.id === id) : null;
+  const travadaV = !v || ehSugestaoIA(v); // padrão e Sugestão IA não mudam de nome nem somem
+  const porque = !v ? "A escala padrão é fixa" : "A Sugestão IA é travada";
+  const el = document.createElement("div"); el.className = "ctx-menu"; el.setAttribute("role", "menu");
+  el.innerHTML = `<p class="ctx-titulo">${esc(v ? v.nome : "Escala padrão")}</p>
+    <button type="button" role="menuitem" data-a="abrir">${ic("olho")} Abrir</button>
+    <button type="button" role="menuitem" data-a="renomear" ${travadaV ? "disabled" : ""}>${ic("lapis")} Renomear</button>
+    <button type="button" role="menuitem" class="perigo" data-a="apagar" ${travadaV ? "disabled" : ""}>${ic("lixo")} Apagar</button>
+    ${travadaV ? `<p class="ctx-nota">${porque}: não muda de nome nem pode ser apagada.</p>` : ""}`;
+  document.body.appendChild(el);
+  const r = el.getBoundingClientRect();
+  el.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + "px";
+  el.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + "px";
+  el.onclick = (e) => {
+    const a = e.target.closest("button[data-a]"); if (!a || a.disabled) return;
+    fecharAcoesEscala(); fecharLista();
+    if (a.dataset.a === "abrir") { if ((ABERTA ? ABERTA.id : null) !== id) abrirVersao(id); }
+    else if (a.dataset.a === "renomear") renomearVersao(v);
+    else apagarVersao(v);
+  };
+  setTimeout(() => { document.addEventListener("pointerdown", _foraCtx, true); document.addEventListener("keydown", _teclaCtx, true); window.addEventListener("scroll", fecharAcoesEscala, true); }, 0);
+  const pri = el.querySelector("button:not([disabled])"); if (pri) pri.focus();
+}
+function _foraCtx(e) { const m = document.querySelector(".ctx-menu"); if (m && !m.contains(e.target)) fecharAcoesEscala(); }
+function _teclaCtx(e) { if (e.key === "Escape") { e.stopPropagation(); fecharAcoesEscala(); } }
+function fecharAcoesEscala() {
+  document.querySelectorAll(".ctx-menu").forEach((m) => m.remove());
+  document.removeEventListener("pointerdown", _foraCtx, true); document.removeEventListener("keydown", _teclaCtx, true); window.removeEventListener("scroll", fecharAcoesEscala, true);
 }
 const pct = (v) => (v == null ? "-" : (Math.round(v * 1000) / 10).toLocaleString("pt-BR") + "%");
 const corPct = (v, bom, ok) => (v >= bom ? "verde" : v >= ok ? "amarelo" : "vermelho");
@@ -528,7 +580,7 @@ function montarTopo() {
   const ls = $("#lojaSel"); if (ls) ls.onchange = async () => {
     if (!(await podeSairDoPadrao())) { ls.value = ESC ? ESC.loja_cod : ""; return; }
     if (!ls.value) { await salvarAgora(); ESC = null; try { localStorage.removeItem("escala.aberta"); } catch (e) {} montarTopo(); location.hash = "#/lojas"; render(); return; }
-    const m = LISTA.find((l) => l.loja_cod === ls.value); abrirEscala(m.id);
+    const mesmo = ESC && LISTA.find((l) => l.loja_cod === ls.value && l.mes === ESC.mes); abrirEscala(mesmo ? mesmo.id : mesInicial(ls.value));
   };
   const irMes = async (d) => { const alvo = meses[kMes + d]; if (!alvo || !(await podeSairDoPadrao())) return; abrirEscala(alvo.id); };
   const ma = $("#mesAnt"); if (ma) ma.onclick = () => irMes(-1);
