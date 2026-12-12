@@ -2189,18 +2189,19 @@ function carregarExcelJS() {
   return _excelJs;
 }
 const XL = { escuro: "FF0B2545", setor: "FF1F3B63", sub: "FFE8EDF4", borda: "FFD5DBE3", manha: "FFE2EDFB", tarde: "FFFFF0D9", folga: "FFF0F2F5", dom: "FFFDE1CC", domTxt: "FFB4470F",
-  feriado: "FF8D96A3", afa: "FFEDE3F7", ferias: "FFDDF2E3", domCab: "FFF47B20", texto: "FF1B2430", suave: "FF6B7685", fiscal: "FFDCE9FF" };
+  feriado: "FF8D96A3", afa: "FFEDE3F7", ferias: "FFDDF2E3", domCab: "FFF47B20", texto: "FF1B2430", suave: "FF6B7685", fiscal: "FFDCE9FF",
+  fs: "FFD9DFE7", fsTxt: "FF3D4B5E", fq: "FFFCE1EA", fqTxt: "FFB0325A" };
 const xlFill = (argb) => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
 async function baixarExcel() {
   let ExcelJS;
   try { toast("Montando o Excel..."); ExcelJS = await carregarExcelJS(); } catch (e) { toast("Não consegui carregar o Excel. Confira a internet e tente de novo."); return; }
   const wb = new ExcelJS.Workbook(); wb.creator = "Escalas das Lojas"; wb.created = new Date();
-  const N = E.dias.length, C0 = 3; // colunas: A nome, B horas, C.. dias
+  const N = E.dias.length, C0 = 4; // colunas: A nome, B setor, C horas, D.. dias
   const ultimaCol = C0 + N - 1;
   const fino = { style: "thin", color: { argb: XL.borda } }, grosso = { style: "medium", color: { argb: "FF8A96A8" } };
-  const ws = wb.addWorksheet("Escala", { views: [{ state: "frozen", xSplit: 2, ySplit: 4, showGridLines: false }],
+  const ws = wb.addWorksheet("Escala", { views: [{ state: "frozen", xSplit: 3, ySplit: 4, showGridLines: false }],
     pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.25, right: 0.25, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 }, printTitlesRow: "3:4" } });
-  ws.columns = [{ width: 30 }, { width: 7 }, ...E.dias.map(() => ({ width: 7.4 }))];
+  ws.columns = [{ width: 30 }, { width: 13 }, { width: 7 }, ...E.dias.map(() => ({ width: 7.4 }))];
   // título
   ws.mergeCells(1, 1, 1, ultimaCol);
   const t = ws.getCell(1, 1); t.value = `${ESC.loja_nome}  ·  Escala de ${mesTxt(ESC.mes)}`; t.font = { name: "Calibri", size: 16, bold: true, color: { argb: "FFFFFFFF" } }; t.fill = xlFill(XL.escuro); t.alignment = { vertical: "middle", indent: 1 };
@@ -2210,7 +2211,9 @@ async function baixarExcel() {
   st.font = { size: 10, italic: true, color: { argb: "FFDCE4EF" } }; st.fill = xlFill(XL.escuro); st.alignment = { vertical: "middle", indent: 1 }; ws.getRow(2).height = 18;
   // cabeçalho: dia da semana e número
   const r3 = ws.getRow(3), r4 = ws.getRow(4); r3.height = 16; r4.height = 20;
-  [["Nome", 1], ["Horas", 2]].forEach(([v, c]) => { ws.mergeCells(3, c, 4, c); const k = ws.getCell(3, c); k.value = v; k.font = { bold: true, color: { argb: "FFFFFFFF" } }; k.fill = xlFill(XL.setor); k.alignment = { vertical: "middle", horizontal: c === 1 ? "left" : "center", indent: c === 1 ? 1 : 0 }; });
+  // Nome, Setor e Horas ficam na linha 4 (é nela que aparece a setinha do filtro)
+  [["Nome", 1], ["Setor", 2], ["Horas", 3]].forEach(([v, c]) => { ws.getCell(3, c).fill = xlFill(XL.setor); const k = ws.getCell(4, c); k.value = v; k.font = { bold: true, color: { argb: "FFFFFFFF" } }; k.fill = xlFill(XL.setor); k.alignment = { vertical: "middle", horizontal: c === 1 ? "left" : "center", indent: c === 1 ? 1 : 0 }; });
+  ws.getCell(3, 1).value = "Filtre por setor na seta do Setor"; ws.getCell(3, 1).font = { size: 8, italic: true, color: { argb: "FFDCE4EF" } }; ws.getCell(3, 1).alignment = { vertical: "middle", indent: 1 };
   E.dias.forEach((x, i) => {
     const col = C0 + i, dom = x.w === 0, seg = x.w === 1 && i > 0;
     const a = r3.getCell(col), b = r4.getCell(col);
@@ -2229,19 +2232,26 @@ async function baixarExcel() {
     if (c.t === "N" || c.t === "L") return { v: "–", fill: null, font: { size: 9, color: { argb: "FFB8C0CA" } } };
     if (x.fechado) return { v: "", fill: XL.feriado, font: {} };
     if (c.t === "D") return { v: "DOM", fill: XL.dom, font: { size: 9, bold: true, color: { argb: XL.domTxt } } };
-    return { v: tipoFolgaExp(p, x) || "F", fill: XL.folga, font: { size: 9, bold: true, color: { argb: XL.suave } } };
+    const tf = tipoFolgaExp(p, x);
+    if (tf === "FS") return { v: "FS", fill: XL.fs, font: { size: 9, bold: true, color: { argb: XL.fsTxt } } };
+    if (tf === "FQ") return { v: "FQ", fill: XL.fq, font: { size: 9, bold: true, color: { argb: XL.fqTxt } } };
+    return { v: tf || "F", fill: XL.folga, font: { size: 9, bold: true, color: { argb: XL.suave } } };
   };
   let lin = 5;
-  const faixa = (txt, cor, fonte, altura) => { ws.mergeCells(lin, 1, lin, ultimaCol); const k = ws.getCell(lin, 1); k.value = txt; k.fill = xlFill(cor); k.font = fonte; k.alignment = { vertical: "middle", indent: 1 }; ws.getRow(lin).height = altura; lin++; };
+  // faixas sem mesclar (mescla quebra o filtro); a coluna Setor leva o setor em letra da cor do fundo, para a faixa ficar junto ao filtrar
+  const faixa = (txt, cor, fonte, altura, s) => { const r = ws.getRow(lin); for (let c = 1; c <= ultimaCol; c++) r.getCell(c).fill = xlFill(cor);
+    const k = r.getCell(1); k.value = txt; k.font = fonte; k.alignment = { vertical: "middle", indent: 1 };
+    const o = r.getCell(2); o.value = s; o.font = { size: 8, color: { argb: cor } }; r.height = altura; lin++; };
   setoresDe(E).forEach((s) => {
     const ps = porSubgrupo(E.pessoas.filter((p) => !p.fora && p.setor === s)); if (!ps.length) return;
-    faixa(`${s.toUpperCase()}  ·  ${ps.length} ${ps.length === 1 ? "pessoa" : "pessoas"}`, XL.setor, { bold: true, size: 11, color: { argb: "FFFFFFFF" } }, 20);
+    faixa(`${s.toUpperCase()}  ·  ${ps.length} ${ps.length === 1 ? "pessoa" : "pessoas"}`, XL.setor, { bold: true, size: 11, color: { argb: "FFFFFFFF" } }, 20, s);
     ps.forEach((p, k) => {
-      if (k === 0 || subgrupoDe(ps[k - 1]) !== subgrupoDe(p)) faixa(NOME_SUBGRUPO[subgrupoDe(p)], XL.sub, { italic: true, size: 9, bold: true, color: { argb: XL.suave } }, 15);
+      if (k === 0 || subgrupoDe(ps[k - 1]) !== subgrupoDe(p)) faixa(NOME_SUBGRUPO[subgrupoDe(p)], XL.sub, { italic: true, size: 9, bold: true, color: { argb: XL.suave } }, 15, s);
       const row = ws.getRow(lin); row.height = 30;
       const n = row.getCell(1); n.value = nomeExp(p); n.font = { bold: true, size: 10, color: { argb: XL.texto } }; n.alignment = { vertical: "middle", indent: 1, wrapText: true };
-      const h = row.getCell(2); h.value = p.diarista ? "–" : `${p.horas}h`; h.font = { size: 9, color: { argb: XL.suave } }; h.alignment = { horizontal: "center", vertical: "middle" };
-      [n, h].forEach((c) => (c.border = { bottom: fino, right: fino }));
+      const sc = row.getCell(2); sc.value = s; sc.font = { size: 9, color: { argb: XL.suave } }; sc.alignment = { vertical: "middle", wrapText: true };
+      const h = row.getCell(3); h.value = p.diarista ? "–" : `${p.horas}h`; h.font = { size: 9, color: { argb: XL.suave } }; h.alignment = { horizontal: "center", vertical: "middle" };
+      [n, sc, h].forEach((c) => (c.border = { bottom: fino, right: fino }));
       E.dias.forEach((x, i) => {
         const c = row.getCell(C0 + i), e = estilo(x, p.dias[i], p);
         c.value = e.v; if (e.fill) c.fill = xlFill(e.fill); c.font = e.font;
@@ -2251,17 +2261,20 @@ async function baixarExcel() {
       lin++;
     });
   });
-  // total de pessoas trabalhando em cada dia
+  const ultLin = lin - 1;
+  ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: ultLin, column: 3 } };
+  // total de pessoas trabalhando em cada dia (fórmula: ao filtrar um setor, conta só quem está à mostra)
   const tot = ws.getRow(lin); tot.height = 20;
   tot.getCell(1).value = "Trabalhando no dia"; tot.getCell(1).font = { bold: true, color: { argb: "FFFFFFFF" } }; tot.getCell(1).alignment = { vertical: "middle", indent: 1 };
-  [1, 2].forEach((c) => (tot.getCell(c).fill = xlFill(XL.escuro)));
-  E.dias.forEach((x, i) => { const c = tot.getCell(C0 + i); c.value = x.fechado ? "" : E.pessoas.filter((p) => !p.fora && p.dias[i].t === "T").length; c.fill = xlFill(x.w === 0 ? XL.domCab : XL.escuro); c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.alignment = { horizontal: "center", vertical: "middle" }; });
+  [1, 2, 3].forEach((c) => (tot.getCell(c).fill = xlFill(XL.escuro)));
+  E.dias.forEach((x, i) => { const c = tot.getCell(C0 + i); const L = ws.getColumn(C0 + i).letter, rg = `${L}5:${L}${ultLin}`;
+    c.value = x.fechado ? "" : { formula: `SUMPRODUCT(SUBTOTAL(103,OFFSET(${L}5,ROW(${rg})-ROW(${L}5),0)),--ISNUMBER(SEARCH(":",${rg})))`, result: E.pessoas.filter((p) => !p.fora && p.dias[i].t === "T").length }; c.fill = xlFill(x.w === 0 ? XL.domCab : XL.escuro); c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.alignment = { horizontal: "center", vertical: "middle" }; });
   lin += 2;
   // legenda
-  const leg = [[XL.manha, "08:00\n17:24", "Trabalha de manhã (entrada em cima, saída embaixo)"], [XL.tarde, "13:00\n21:00", "Trabalha à tarde"], [XL.folga, "FS", "Folga semanal: mesmo dia toda semana"], [XL.folga, "FQ", "Folga quinzenal: na semana em que trabalha o domingo"], [XL.folga, "F", "Folga"], [XL.dom, "DOM", "Folga no domingo"], [XL.fiscal, "fiscal", "Sai do caixa e cobre a fiscal"], [XL.afa, "AFAST.", "Afastado"], [XL.ferias, "FÉRIAS", "Férias"], [XL.feriado, "FER", "Feriado: loja fechada"]];
+  const leg = [[XL.manha, "08:00\n17:24", "Trabalha de manhã (entrada em cima, saída embaixo)"], [XL.tarde, "13:00\n21:00", "Trabalha à tarde"], [XL.fs, "FS", "Folga semanal: mesmo dia toda semana"], [XL.fq, "FQ", "Folga quinzenal: na semana em que trabalha o domingo"], [XL.folga, "F", "Folga"], [XL.dom, "DOM", "Folga no domingo"], [XL.fiscal, "fiscal", "Sai do caixa e cobre a fiscal"], [XL.afa, "AFAST.", "Afastado"], [XL.ferias, "FÉRIAS", "Férias"], [XL.feriado, "FER", "Feriado: loja fechada"]];
   const lt = ws.getCell(lin, 1); lt.value = "Legenda"; lt.font = { bold: true, size: 11, color: { argb: XL.texto } }; lin++;
   leg.forEach(([cor, ex, txt]) => { const r = ws.getRow(lin); r.height = 26; const a = r.getCell(1); a.value = txt; a.font = { size: 9, color: { argb: XL.texto } }; a.alignment = { vertical: "middle", indent: 1 };
-    const b = r.getCell(2); b.value = ex; b.fill = xlFill(cor); b.font = { size: 8, bold: true, color: { argb: cor === XL.feriado ? "FFFFFFFF" : XL.texto } }; b.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; b.border = { top: fino, left: fino, bottom: fino, right: fino }; lin++; });
+    const b = r.getCell(3); b.value = ex; b.fill = xlFill(cor); b.font = { size: 8, bold: true, color: { argb: cor === XL.feriado ? "FFFFFFFF" : cor === XL.fs ? XL.fsTxt : cor === XL.fq ? XL.fqTxt : XL.texto } }; b.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; b.border = { top: fino, left: fino, bottom: fino, right: fino }; lin++; });
   // aba 2: resumo por pessoa
   const rs = wb.addWorksheet("Resumo por pessoa", { views: [{ state: "frozen", ySplit: 1, showGridLines: false }] });
   rs.columns = [{ header: "Setor", key: "s", width: 14 }, { header: "Nome", key: "n", width: 34 }, { header: "Horas/semana", key: "h", width: 13 }, { header: "Dias trabalhados", key: "d", width: 16 }, { header: "Horas no mês", key: "hm", width: 14 }, { header: "Folgas", key: "f", width: 9 }, { header: "Domingos trabalhados", key: "dt", width: 21 }, { header: "Entrada mais comum", key: "e", width: 19 }];
@@ -2270,6 +2283,7 @@ async function baixarExcel() {
     const e = Object.keys(ent).sort((a, b) => ent[b] - ent[a])[0];
     rs.addRow({ s, n: nomeExp(p), h: p.diarista ? "–" : p.horas, d: T.length, hm: horasTxt(T.reduce((a, [c]) => a + trabDe(c), 0)), f: p.dias.filter((c) => c.t === "F" || c.t === "D").length, dt: T.filter(([, x]) => x.w === 0).map(([, x]) => x.d).join(", ") || "nenhum", e: e != null ? hm(+e) : "–" });
   }));
+  rs.autoFilter = { from: "A1", to: "H1" };
   // aba 3: dia a dia (com filtro)
   const dd = wb.addWorksheet("Dia a dia", { views: [{ state: "frozen", ySplit: 1, showGridLines: false }] });
   dd.columns = [{ header: "Nome", key: "n", width: 32 }, { header: "Setor", key: "s", width: 13 }, { header: "Data", key: "d", width: 11 }, { header: "Dia", key: "w", width: 6 }, { header: "Situação", key: "t", width: 22 }, { header: "Entrada", key: "i", width: 9 }, { header: "Intervalo", key: "a", width: 10 }, { header: "Volta", key: "v", width: 8 }, { header: "Saída", key: "f", width: 8 }, { header: "Horas", key: "h", width: 8 }];
