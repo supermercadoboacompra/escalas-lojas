@@ -2176,19 +2176,115 @@ function imprimir() {
     <p style="margin-top:4px">Em cada dia: entrada em cima, saída embaixo. F = folga. DOM = folga no domingo. Impresso em ${new Date().toLocaleString("pt-BR")}.</p>`;
   window.print();
 }
-function baixarExcel() {
-  if (!window.XLSX) { toast("O Excel ainda está carregando. Tente de novo em alguns segundos."); return; }
-  const linhas = [[`${ESC.loja_nome} · escala de ${mesTxt(ESC.mes)}${ESC.status === "lancada" ? " · lançada" : " · rascunho"}`], [], ["Setor", "Subgrupo", "Nome", "Horas/semana", ...E.dias.map((x) => `${DIAS_CURTO[x.w]} ${dataTxt(x)}`)]];
-  setoresDe(E).forEach((s) => porSubgrupo(E.pessoas.filter((p) => !p.fora && p.setor === s)).forEach((p) => linhas.push([s, NOME_SUBGRUPO[subgrupoDe(p)], nomeExp(p), p.horas, ...E.dias.map((x, i) => celTxt(x, p.dias[i], p))])));
-  linhas.push([], ["FS = folga semanal (mesmo dia toda semana) · FQ = folga quinzenal (na semana em que trabalha o domingo) · DOM = folga no domingo"]);
-  const ws = XLSX.utils.aoa_to_sheet(linhas);
-  ws["!cols"] = [{ wch: 12 }, { wch: 13 }, { wch: 28 }, { wch: 8 }, ...E.dias.map(() => ({ wch: 12 }))];
-  ws["!freeze"] = { xSplit: 4, ySplit: 3 };
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Escala");
-  const det = [["Nome", "Data", "Dia", "Situação", "Entrada", "Intervalo", "Volta", "Saída", "Horas"]];
-  E.pessoas.filter((p) => !p.fora).forEach((p) => E.dias.forEach((x, i) => { const c = p.dias[i]; det.push([nomeExp(p), dataTxt(x), DIAS_CURTO[x.w], c.t === "T" ? "trabalha" : c.t === "X" ? "feriado" : c.t === "N" ? "ainda não entrou" : c.t === "L" ? "diarista não vem" : c.t === "A" ? "afastado" : c.t === "V" ? "férias" : c.t === "D" ? "folga (domingo)" : ({ FS: "folga semanal (FS)", FQ: "folga quinzenal (FQ)" }[tipoFolgaExp(p, x)] || "folga"), c.t === "T" ? hm(c.ini) : "", c.alm ? hm(c.alm[0]) : "", c.alm ? hm(c.alm[1]) : "", c.t === "T" ? hm(c.fim) : "", c.t === "T" ? horasTxt(trabDe(c)) : ""]); }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(det), "Dia a dia");
-  XLSX.writeFile(wb, `Escala ${ESC.loja_nome} ${ESC.mes}.xlsx`);
+/* Excel formatado (ExcelJS, carregado só quando a pessoa pede): cores por situação, setores em faixas, domingos destacados,
+   legenda, total por dia, impressão em 1 página de largura; abas "Escala", "Resumo por pessoa" e "Dia a dia" */
+const EXCELJS_URL = "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js";
+const EXCELJS_SRI = "sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz";
+let _excelJs = null;
+function carregarExcelJS() {
+  if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+  if (_excelJs) return _excelJs;
+  _excelJs = new Promise((ok, falha) => { const s = document.createElement("script"); s.src = EXCELJS_URL; s.integrity = EXCELJS_SRI; s.crossOrigin = "anonymous";
+    s.onload = () => ok(window.ExcelJS); s.onerror = () => { _excelJs = null; falha(new Error("não carregou")); }; document.head.appendChild(s); });
+  return _excelJs;
+}
+const XL = { escuro: "FF0B2545", setor: "FF1F3B63", sub: "FFE8EDF4", borda: "FFD5DBE3", manha: "FFE2EDFB", tarde: "FFFFF0D9", folga: "FFF0F2F5", dom: "FFFDE1CC", domTxt: "FFB4470F",
+  feriado: "FF8D96A3", afa: "FFEDE3F7", ferias: "FFDDF2E3", domCab: "FFF47B20", texto: "FF1B2430", suave: "FF6B7685", fiscal: "FFDCE9FF" };
+const xlFill = (argb) => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+async function baixarExcel() {
+  let ExcelJS;
+  try { toast("Montando o Excel..."); ExcelJS = await carregarExcelJS(); } catch (e) { toast("Não consegui carregar o Excel. Confira a internet e tente de novo."); return; }
+  const wb = new ExcelJS.Workbook(); wb.creator = "Escalas das Lojas"; wb.created = new Date();
+  const N = E.dias.length, C0 = 3; // colunas: A nome, B horas, C.. dias
+  const ultimaCol = C0 + N - 1;
+  const fino = { style: "thin", color: { argb: XL.borda } }, grosso = { style: "medium", color: { argb: "FF8A96A8" } };
+  const ws = wb.addWorksheet("Escala", { views: [{ state: "frozen", xSplit: 2, ySplit: 4, showGridLines: false }],
+    pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.25, right: 0.25, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 }, printTitlesRow: "3:4" } });
+  ws.columns = [{ width: 30 }, { width: 7 }, ...E.dias.map(() => ({ width: 7.4 }))];
+  // título
+  ws.mergeCells(1, 1, 1, ultimaCol);
+  const t = ws.getCell(1, 1); t.value = `${ESC.loja_nome}  ·  Escala de ${mesTxt(ESC.mes)}`; t.font = { name: "Calibri", size: 16, bold: true, color: { argb: "FFFFFFFF" } }; t.fill = xlFill(XL.escuro); t.alignment = { vertical: "middle", indent: 1 };
+  ws.getRow(1).height = 30;
+  ws.mergeCells(2, 1, 2, ultimaCol);
+  const st = ws.getCell(2, 1); st.value = `${nomeAberta()}  ·  ${ESC.status === "lancada" ? "lançada em " + quando(ESC.lancada_em) : "rascunho (ainda não lançada)"}  ·  gerado em ${new Date().toLocaleString("pt-BR")}`;
+  st.font = { size: 10, italic: true, color: { argb: "FFDCE4EF" } }; st.fill = xlFill(XL.escuro); st.alignment = { vertical: "middle", indent: 1 }; ws.getRow(2).height = 18;
+  // cabeçalho: dia da semana e número
+  const r3 = ws.getRow(3), r4 = ws.getRow(4); r3.height = 16; r4.height = 20;
+  [["Nome", 1], ["Horas", 2]].forEach(([v, c]) => { ws.mergeCells(3, c, 4, c); const k = ws.getCell(3, c); k.value = v; k.font = { bold: true, color: { argb: "FFFFFFFF" } }; k.fill = xlFill(XL.setor); k.alignment = { vertical: "middle", horizontal: c === 1 ? "left" : "center", indent: c === 1 ? 1 : 0 }; });
+  E.dias.forEach((x, i) => {
+    const col = C0 + i, dom = x.w === 0, seg = x.w === 1 && i > 0;
+    const a = r3.getCell(col), b = r4.getCell(col);
+    a.value = DIAS_CURTO[x.w].toUpperCase(); b.value = x.d;
+    const cor = x.fechado ? XL.feriado : dom ? XL.domCab : XL.setor;
+    [a, b].forEach((k) => { k.fill = xlFill(cor); k.alignment = { horizontal: "center", vertical: "middle" }; k.border = { left: seg ? grosso : fino }; });
+    a.font = { size: 8, bold: true, color: { argb: "FFFFFFFF" } }; b.font = { size: 12, bold: true, color: { argb: "FFFFFFFF" } };
+  });
+  // pessoas, setor por setor
+  const estilo = (x, c, p) => {
+    if (c.t === "T") { const diaria = ehDiariaDom(E, p, x, c), fisc = cobreFiscalNoDia(p, x);
+      return { v: `${hm(c.ini)}\n${hm(c.fim)}${diaria ? "\ndiária" : fisc ? "\nfiscal" : ""}`, fill: fisc ? XL.fiscal : c.ini < 720 ? XL.manha : XL.tarde, font: { size: 9, color: { argb: XL.texto } } }; }
+    if (c.t === "X") return { v: "FER", fill: XL.feriado, font: { size: 9, bold: true, color: { argb: "FFFFFFFF" } } };
+    if (c.t === "A") return { v: "AFAST.", fill: XL.afa, font: { size: 8, bold: true, color: { argb: "FF6B3FA0" } } };
+    if (c.t === "V") return { v: "FÉRIAS", fill: XL.ferias, font: { size: 8, bold: true, color: { argb: "FF1E7A44" } } };
+    if (c.t === "N" || c.t === "L") return { v: "–", fill: null, font: { size: 9, color: { argb: "FFB8C0CA" } } };
+    if (x.fechado) return { v: "", fill: XL.feriado, font: {} };
+    if (c.t === "D") return { v: "DOM", fill: XL.dom, font: { size: 9, bold: true, color: { argb: XL.domTxt } } };
+    return { v: tipoFolgaExp(p, x) || "F", fill: XL.folga, font: { size: 9, bold: true, color: { argb: XL.suave } } };
+  };
+  let lin = 5;
+  const faixa = (txt, cor, fonte, altura) => { ws.mergeCells(lin, 1, lin, ultimaCol); const k = ws.getCell(lin, 1); k.value = txt; k.fill = xlFill(cor); k.font = fonte; k.alignment = { vertical: "middle", indent: 1 }; ws.getRow(lin).height = altura; lin++; };
+  setoresDe(E).forEach((s) => {
+    const ps = porSubgrupo(E.pessoas.filter((p) => !p.fora && p.setor === s)); if (!ps.length) return;
+    faixa(`${s.toUpperCase()}  ·  ${ps.length} ${ps.length === 1 ? "pessoa" : "pessoas"}`, XL.setor, { bold: true, size: 11, color: { argb: "FFFFFFFF" } }, 20);
+    ps.forEach((p, k) => {
+      if (k === 0 || subgrupoDe(ps[k - 1]) !== subgrupoDe(p)) faixa(NOME_SUBGRUPO[subgrupoDe(p)], XL.sub, { italic: true, size: 9, bold: true, color: { argb: XL.suave } }, 15);
+      const row = ws.getRow(lin); row.height = 30;
+      const n = row.getCell(1); n.value = nomeExp(p); n.font = { bold: true, size: 10, color: { argb: XL.texto } }; n.alignment = { vertical: "middle", indent: 1, wrapText: true };
+      const h = row.getCell(2); h.value = p.diarista ? "–" : `${p.horas}h`; h.font = { size: 9, color: { argb: XL.suave } }; h.alignment = { horizontal: "center", vertical: "middle" };
+      [n, h].forEach((c) => (c.border = { bottom: fino, right: fino }));
+      E.dias.forEach((x, i) => {
+        const c = row.getCell(C0 + i), e = estilo(x, p.dias[i], p);
+        c.value = e.v; if (e.fill) c.fill = xlFill(e.fill); c.font = e.font;
+        c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+        c.border = { left: x.w === 1 && i > 0 ? grosso : fino, bottom: fino, right: fino };
+      });
+      lin++;
+    });
+  });
+  // total de pessoas trabalhando em cada dia
+  const tot = ws.getRow(lin); tot.height = 20;
+  tot.getCell(1).value = "Trabalhando no dia"; tot.getCell(1).font = { bold: true, color: { argb: "FFFFFFFF" } }; tot.getCell(1).alignment = { vertical: "middle", indent: 1 };
+  [1, 2].forEach((c) => (tot.getCell(c).fill = xlFill(XL.escuro)));
+  E.dias.forEach((x, i) => { const c = tot.getCell(C0 + i); c.value = x.fechado ? "" : E.pessoas.filter((p) => !p.fora && p.dias[i].t === "T").length; c.fill = xlFill(x.w === 0 ? XL.domCab : XL.escuro); c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.alignment = { horizontal: "center", vertical: "middle" }; });
+  lin += 2;
+  // legenda
+  const leg = [[XL.manha, "08:00\n17:24", "Trabalha de manhã (entrada em cima, saída embaixo)"], [XL.tarde, "13:00\n21:00", "Trabalha à tarde"], [XL.folga, "FS", "Folga semanal: mesmo dia toda semana"], [XL.folga, "FQ", "Folga quinzenal: na semana em que trabalha o domingo"], [XL.folga, "F", "Folga"], [XL.dom, "DOM", "Folga no domingo"], [XL.fiscal, "fiscal", "Sai do caixa e cobre a fiscal"], [XL.afa, "AFAST.", "Afastado"], [XL.ferias, "FÉRIAS", "Férias"], [XL.feriado, "FER", "Feriado: loja fechada"]];
+  const lt = ws.getCell(lin, 1); lt.value = "Legenda"; lt.font = { bold: true, size: 11, color: { argb: XL.texto } }; lin++;
+  leg.forEach(([cor, ex, txt]) => { const r = ws.getRow(lin); r.height = 26; const a = r.getCell(1); a.value = txt; a.font = { size: 9, color: { argb: XL.texto } }; a.alignment = { vertical: "middle", indent: 1 };
+    const b = r.getCell(2); b.value = ex; b.fill = xlFill(cor); b.font = { size: 8, bold: true, color: { argb: cor === XL.feriado ? "FFFFFFFF" : XL.texto } }; b.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; b.border = { top: fino, left: fino, bottom: fino, right: fino }; lin++; });
+  // aba 2: resumo por pessoa
+  const rs = wb.addWorksheet("Resumo por pessoa", { views: [{ state: "frozen", ySplit: 1, showGridLines: false }] });
+  rs.columns = [{ header: "Setor", key: "s", width: 14 }, { header: "Nome", key: "n", width: 34 }, { header: "Horas/semana", key: "h", width: 13 }, { header: "Dias trabalhados", key: "d", width: 16 }, { header: "Horas no mês", key: "hm", width: 14 }, { header: "Folgas", key: "f", width: 9 }, { header: "Domingos trabalhados", key: "dt", width: 21 }, { header: "Entrada mais comum", key: "e", width: 19 }];
+  setoresDe(E).forEach((s) => porSubgrupo(E.pessoas.filter((p) => !p.fora && p.setor === s)).forEach((p) => {
+    const T = p.dias.map((c, i) => [c, E.dias[i]]).filter(([c]) => c.t === "T"); const ent = {}; T.forEach(([c]) => (ent[c.ini] = (ent[c.ini] || 0) + 1));
+    const e = Object.keys(ent).sort((a, b) => ent[b] - ent[a])[0];
+    rs.addRow({ s, n: nomeExp(p), h: p.diarista ? "–" : p.horas, d: T.length, hm: horasTxt(T.reduce((a, [c]) => a + trabDe(c), 0)), f: p.dias.filter((c) => c.t === "F" || c.t === "D").length, dt: T.filter(([, x]) => x.w === 0).map(([, x]) => x.d).join(", ") || "nenhum", e: e != null ? hm(+e) : "–" });
+  }));
+  // aba 3: dia a dia (com filtro)
+  const dd = wb.addWorksheet("Dia a dia", { views: [{ state: "frozen", ySplit: 1, showGridLines: false }] });
+  dd.columns = [{ header: "Nome", key: "n", width: 32 }, { header: "Setor", key: "s", width: 13 }, { header: "Data", key: "d", width: 11 }, { header: "Dia", key: "w", width: 6 }, { header: "Situação", key: "t", width: 22 }, { header: "Entrada", key: "i", width: 9 }, { header: "Intervalo", key: "a", width: 10 }, { header: "Volta", key: "v", width: 8 }, { header: "Saída", key: "f", width: 8 }, { header: "Horas", key: "h", width: 8 }];
+  E.pessoas.filter((p) => !p.fora).forEach((p) => E.dias.forEach((x, i) => { const c = p.dias[i];
+    dd.addRow({ n: nomeExp(p), s: p.setor, d: dataTxt(x), w: DIAS_CURTO[x.w], t: c.t === "T" ? (ehDiariaDom(E, p, x, c) ? "trabalha (diária)" : cobreFiscalNoDia(p, x) ? "trabalha (cobre a fiscal)" : "trabalha") : c.t === "X" ? "feriado" : c.t === "N" ? "ainda não entrou" : c.t === "L" ? "diarista não vem" : c.t === "A" ? "afastado" : c.t === "V" ? "férias" : c.t === "D" ? "folga (domingo)" : ({ FS: "folga semanal (FS)", FQ: "folga quinzenal (FQ)" }[tipoFolgaExp(p, x)] || "folga"),
+      i: c.t === "T" ? hm(c.ini) : "", a: c.alm ? hm(c.alm[0]) : "", v: c.alm ? hm(c.alm[1]) : "", f: c.t === "T" ? hm(c.fim) : "", h: c.t === "T" ? horasTxt(trabDe(c)) : "" }); }));
+  dd.autoFilter = { from: "A1", to: "J1" };
+  [rs, dd].forEach((w) => {
+    const h = w.getRow(1); h.height = 22; h.eachCell((c) => { c.fill = xlFill(XL.escuro); c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.alignment = { vertical: "middle", horizontal: "center", wrapText: true }; });
+    w.eachRow((r, n) => { if (n === 1) return; r.eachCell({ includeEmpty: true }, (c) => { c.border = { bottom: fino }; c.alignment = { vertical: "middle", horizontal: c.col <= 2 ? "left" : "center" }; if (n % 2 === 0) c.fill = xlFill("FFF6F8FB"); }); });
+  });
+  const buf = await wb.xlsx.writeBuffer();
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  a.download = `Escala ${ESC.loja_nome} ${ESC.mes}.xlsx`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast("Excel baixado.");
 }
 
 /* site sempre na versão nova: o navegador guarda a página por até 10 min; se o servidor já tem arquivos mais novos, recarrega uma vez */
