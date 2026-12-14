@@ -34,6 +34,8 @@ const ativos = (E) => E.pessoas.filter((p) => !p.fora);
 /* 12/12/2026 (pedido do usuário): tirar alguém do caixa para ser fiscal em dias da semana marcados (p.cobreFiscal = [2] = toda terça) */
 const cobreFiscalNoDia = (p, x) => !!(p && x && p.setor === "Operadora" && Array.isArray(p.cobreFiscal) && p.cobreFiscal.includes(x.w));
 const setorNoDia = (p, x) => (cobreFiscalNoDia(p, x) ? "Fiscal" : p.setor);
+/* 14/12/2026 (pedido do usuário): gerente marcado em "Cobre a fiscal" continua gerente, mas também conta como fiscal nos dias marcados (SBC 3: Luiz Sampaio) */
+const gerCobreFiscal = (p, x) => !!(p && x && p.setor === "Gerência" && Array.isArray(p.cobreFiscal) && p.cobreFiscal.includes(x.w));
 
 /* intervalo que a lei pede para cada tamanho de jornada */
 function intervaloPedido(trab) { return trab > 360 ? 60 : trab > 240 ? 15 : 0; }
@@ -140,7 +142,7 @@ function presenca(E, i, setor) {
   const cont = slots.map(() => 0);
   const soma = (ini, fim, alm) => slots.forEach((t, k) => { if (t >= ini && t + 30 <= fim + 0 && !(alm && t >= alm[0] && t < alm[1])) cont[k]++; });
   // "AbreFecha" = gerentes + quem foi marcado como substituto do gerente
-  ativos(E).forEach((p) => { const c = p.dias[i]; const sd = setorNoDia(p, x); if (c.t === "T" && (setor === "*" || sd === setor || (setor === "Liderança" && (sd === "Gerência" || sd === "Fiscal")) || (setor === "AbreFecha" && (p.setor === "Gerência" || p.subGerente)))) soma(c.ini, c.fim, c.alm); });
+  ativos(E).forEach((p) => { const c = p.dias[i]; const sd = setorNoDia(p, x); if (c.t === "T" && (setor === "*" || sd === setor || (setor === "Fiscal" && gerCobreFiscal(p, x)) || (setor === "Liderança" && (sd === "Gerência" || sd === "Fiscal")) || (setor === "AbreFecha" && (p.setor === "Gerência" || p.subGerente)))) soma(c.ini, c.fim, c.alm); });
   (E.diaristas || []).forEach((d) => { if (d.dia === x.d && (setor === "*" || d.setor === setor)) soma(d.ini, d.fim, null); });
   return { slots, cont };
 }
@@ -228,4 +230,4 @@ function mudancas(E, P) {
   return out;
 }
 
-if (typeof module !== "undefined") module.exports = { cobreFiscalNoDia, setorNoDia, domingoDiaria, ehDiariaDom, indiceCobertura, hm, minDe, trabDe, validarPessoa, validarTudo, avisosLoja, mudancas, presenca, montarDia, saidaPara, limiteDia, intervaloPedido };
+if (typeof module !== "undefined") module.exports = { cobreFiscalNoDia, gerCobreFiscal, setorNoDia, domingoDiaria, ehDiariaDom, indiceCobertura, hm, minDe, trabDe, validarPessoa, validarTudo, avisosLoja, mudancas, presenca, montarDia, saidaPara, limiteDia, intervaloPedido };
