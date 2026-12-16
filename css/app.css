@@ -153,6 +153,7 @@ details.abre > div { padding-bottom: 14px; }
 .cel.x { background: var(--fer); color: var(--fer-txt); font-weight: 700; }
 .cel.fech { background: var(--fechado); }
 .cel b { font-size: 11.5px; } .cel span { font-size: 10px; opacity: .8; }
+.cel .cel-int { font-size: 8.5px; line-height: 1.05; opacity: .65; font-weight: 600; white-space: nowrap; }
 .cel.mudou::after { content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--laranja); }
 .cel.tem-erro { box-shadow: inset 0 0 0 2px var(--erro); }
 .cel.tem-aviso { box-shadow: inset 0 0 0 2px var(--amarelo); }

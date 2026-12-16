@@ -933,8 +933,12 @@ function classeCel(x, c) {
   if (x.fechado) return "fech";
   return c.t === "D" ? "d" : "f";
 }
+/* total do intervalo do dia, só o tempo (ex.: "2h", "15min", "1h30") */
+const intTotal = (c) => (c && c.t === "T" && Array.isArray(c.alm) && c.alm[1] > c.alm[0] ? c.alm[1] - c.alm[0] : 0);
+const intTxt = (m) => (m < 60 ? `${m}min` : horasTxt(m));
 function textoCel(x, c, p) {
-  if (c.t === "T") return `<b>${hm(c.ini)}</b><span>${hm(c.fim)}</span>${ehDiariaDom(E, p, x, c) ? '<i class="tag-diaria">DIÁRIA</i>' : cobreFiscalNoDia(p, x) ? '<i class="tag-diaria tag-fiscal">FISCAL</i>' : ""}`;
+  if (c.t === "T") { const tag = ehDiariaDom(E, p, x, c) ? '<i class="tag-diaria">DIÁRIA</i>' : cobreFiscalNoDia(p, x) ? '<i class="tag-diaria tag-fiscal">FISCAL</i>' : "", it = intTotal(c);
+    return `<b>${hm(c.ini)}</b><span>${hm(c.fim)}</span>${tag || (it ? `<small class="cel-int">int. ${intTxt(it)}</small>` : "")}`; }
   if (c.t === "X") return "FER";
   if (c.t === "A") return "AFAST";
   if (c.t === "V") return "FÉRIAS";
@@ -1101,7 +1105,7 @@ function telaEscala(c) {
       linhas += `<tr data-linha="${esc(p.id)}" class="${p.fora ? "pessoa-fora" : ""}${p.vaga ? " linha-vaga" : ""}${p.diarista ? " linha-diarista" : ""}"><td class="nome${podeMover ? " com-alca" : ""}" data-p="${esc(p.id)}">${podeMover ? `<span class="alca" data-mover="${esc(p.id)}" role="button" tabindex="0" title="Arraste para mudar de lugar" aria-label="Mudar ${esc(p.nome)} de lugar: arraste, ou use as setas para cima e para baixo">${ic("arrastar")}</span>` : ""}<b>${seloDe(p)}${esc(p.nome)}${errosDia[p.id] ? '<span class="marca-erro"></span>' : ""}</b><small>${p.diarista ? `${diasDoDiarista(p)} ${diasDoDiarista(p) === 1 ? "dia" : "dias"} no mês · até 8h por dia` : p.horas + "h"}${p.turno ? " · turno " + (p.turno === "M" ? "manhã" : "tarde") : ""}${p.vaga ? (p.inicio ? " · começa " + isoBr(p.inicio) : " · a contratar") : p.diarista ? "" : p.novo ? " · incluída" : ""}${p.fora ? " · fora da escala" : ""}</small></td>`;
       E.dias.forEach((x, i) => {
         const cc = p.dias[i], k = p.id + ":" + i;
-        linhas += `<td class="${iniSemana(i) ? "semana-ini" : ""}${semRegra(x) ? " sem-regra" : ""}"><div class="cel ${classeCel(x, cc)}${mudou[k] ? " mudou" : ""}${errosDia[k] ? " tem-erro" : avisosDia[k] ? " tem-aviso" : ""}" data-p="${esc(p.id)}" data-i="${i}" title="${esc(p.nome)} · ${DIAS_SEM[x.w]} ${dataTxt(x)}">${textoCel(x, cc, p)}</div></td>`;
+        linhas += `<td class="${iniSemana(i) ? "semana-ini" : ""}${semRegra(x) ? " sem-regra" : ""}"><div class="cel ${classeCel(x, cc)}${mudou[k] ? " mudou" : ""}${errosDia[k] ? " tem-erro" : avisosDia[k] ? " tem-aviso" : ""}" data-p="${esc(p.id)}" data-i="${i}" title="${esc(p.nome)} · ${DIAS_SEM[x.w]} ${dataTxt(x)}${intTotal(cc) ? ` · intervalo de ${intTxt(intTotal(cc))}` : ""}">${textoCel(x, cc, p)}</div></td>`;
       });
       linhas += "</tr>";
     });
@@ -2190,7 +2194,7 @@ function carregarExcelJS() {
 }
 const XL = { escuro: "FF0B2545", setor: "FF1F3B63", sub: "FFE8EDF4", borda: "FFD5DBE3", manha: "FFE2EDFB", tarde: "FFFFF0D9", folga: "FFF0F2F5", dom: "FFFDE1CC", domTxt: "FFB4470F",
   feriado: "FF8D96A3", afa: "FFEDE3F7", ferias: "FFDDF2E3", domCab: "FFF47B20", texto: "FF1B2430", suave: "FF6B7685", fiscal: "FFDCE9FF",
-  fs: "FFD9DFE7", fsTxt: "FF3D4B5E", fq: "FFFCE1EA", fqTxt: "FFB0325A" };
+  fs: "FF4A5B73", fsTxt: "FFFFFFFF", fq: "FFC2185B", fqTxt: "FFFFFFFF" };
 const xlFill = (argb) => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
 async function baixarExcel() {
   let ExcelJS;
@@ -2225,7 +2229,8 @@ async function baixarExcel() {
   // pessoas, setor por setor
   const estilo = (x, c, p) => {
     if (c.t === "T") { const diaria = ehDiariaDom(E, p, x, c), fisc = cobreFiscalNoDia(p, x);
-      return { v: `${hm(c.ini)}\n${hm(c.fim)}${diaria ? "\ndiária" : fisc ? "\nfiscal" : ""}`, fill: fisc ? XL.fiscal : c.ini < 720 ? XL.manha : XL.tarde, font: { size: 9, color: { argb: XL.texto } } }; }
+      const it = intTotal(c), txt = `${hm(c.ini)}\n${hm(c.fim)}${diaria ? "\ndiária" : fisc ? "\nfiscal" : ""}`, font = { size: 9, color: { argb: XL.texto } };
+      return { v: it ? { richText: [{ text: txt, font }, { text: `\nint. ${intTxt(it)}`, font: { size: 7, color: { argb: XL.suave } } }] } : txt, fill: fisc ? XL.fiscal : c.ini < 720 ? XL.manha : XL.tarde, font }; }
     if (c.t === "X") return { v: "FER", fill: XL.feriado, font: { size: 9, bold: true, color: { argb: "FFFFFFFF" } } };
     if (c.t === "A") return { v: "AFAST.", fill: XL.afa, font: { size: 8, bold: true, color: { argb: "FF6B3FA0" } } };
     if (c.t === "V") return { v: "FÉRIAS", fill: XL.ferias, font: { size: 8, bold: true, color: { argb: "FF1E7A44" } } };
@@ -2247,7 +2252,7 @@ async function baixarExcel() {
     faixa(`${s.toUpperCase()}  ·  ${ps.length} ${ps.length === 1 ? "pessoa" : "pessoas"}`, XL.setor, { bold: true, size: 11, color: { argb: "FFFFFFFF" } }, 20, s);
     ps.forEach((p, k) => {
       if (k === 0 || subgrupoDe(ps[k - 1]) !== subgrupoDe(p)) faixa(NOME_SUBGRUPO[subgrupoDe(p)], XL.sub, { italic: true, size: 9, bold: true, color: { argb: XL.suave } }, 15, s);
-      const row = ws.getRow(lin); row.height = 30;
+      const row = ws.getRow(lin); row.height = p.dias.some((c, i) => intTotal(c) && (ehDiariaDom(E, p, E.dias[i], c) || cobreFiscalNoDia(p, E.dias[i]))) ? 48 : p.dias.some((c) => intTotal(c)) ? 38 : 30;
       const n = row.getCell(1); n.value = nomeExp(p); n.font = { bold: true, size: 10, color: { argb: XL.texto } }; n.alignment = { vertical: "middle", indent: 1, wrapText: true };
       const sc = row.getCell(2); sc.value = s; sc.font = { size: 9, color: { argb: XL.suave } }; sc.alignment = { vertical: "middle", wrapText: true };
       const h = row.getCell(3); h.value = p.diarista ? "–" : `${p.horas}h`; h.font = { size: 9, color: { argb: XL.suave } }; h.alignment = { horizontal: "center", vertical: "middle" };
@@ -2271,7 +2276,7 @@ async function baixarExcel() {
     c.value = x.fechado ? "" : { formula: `SUMPRODUCT(SUBTOTAL(103,OFFSET(${L}5,ROW(${rg})-ROW(${L}5),0)),--ISNUMBER(SEARCH(":",${rg})))`, result: E.pessoas.filter((p) => !p.fora && p.dias[i].t === "T").length }; c.fill = xlFill(x.w === 0 ? XL.domCab : XL.escuro); c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.alignment = { horizontal: "center", vertical: "middle" }; });
   lin += 2;
   // legenda
-  const leg = [[XL.manha, "08:00\n17:24", "Trabalha de manhã (entrada em cima, saída embaixo)"], [XL.tarde, "13:00\n21:00", "Trabalha à tarde"], [XL.fs, "FS", "Folga semanal: mesmo dia toda semana"], [XL.fq, "FQ", "Folga quinzenal: na semana em que trabalha o domingo"], [XL.folga, "F", "Folga"], [XL.dom, "DOM", "Folga no domingo"], [XL.fiscal, "fiscal", "Sai do caixa e cobre a fiscal"], [XL.afa, "AFAST.", "Afastado"], [XL.ferias, "FÉRIAS", "Férias"], [XL.feriado, "FER", "Feriado: loja fechada"]];
+  const leg = [[XL.manha, "08:00\n17:24\nint. 2h", "Trabalha de manhã (entrada em cima, saída embaixo e o total de intervalo do dia)"], [XL.tarde, "13:00\n21:00", "Trabalha à tarde"], [XL.fs, "FS", "Folga semanal: mesmo dia toda semana"], [XL.fq, "FQ", "Folga quinzenal: na semana em que trabalha o domingo"], [XL.folga, "F", "Folga"], [XL.dom, "DOM", "Folga no domingo"], [XL.fiscal, "fiscal", "Sai do caixa e cobre a fiscal"], [XL.afa, "AFAST.", "Afastado"], [XL.ferias, "FÉRIAS", "Férias"], [XL.feriado, "FER", "Feriado: loja fechada"]];
   const lt = ws.getCell(lin, 1); lt.value = "Legenda"; lt.font = { bold: true, size: 11, color: { argb: XL.texto } }; lin++;
   leg.forEach(([cor, ex, txt]) => { const r = ws.getRow(lin); r.height = 26; const a = r.getCell(1); a.value = txt; a.font = { size: 9, color: { argb: XL.texto } }; a.alignment = { vertical: "middle", indent: 1 };
     const b = r.getCell(3); b.value = ex; b.fill = xlFill(cor); b.font = { size: 8, bold: true, color: { argb: cor === XL.feriado ? "FFFFFFFF" : cor === XL.fs ? XL.fsTxt : cor === XL.fq ? XL.fqTxt : XL.texto } }; b.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; b.border = { top: fino, left: fino, bottom: fino, right: fino }; lin++; });
